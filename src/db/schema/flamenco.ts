@@ -448,6 +448,8 @@ export const artistMonthFeatures = pgTable(
     year: varchar("year", { length: 4 }).notNull(),
     month: varchar("month", { length: 2 }).notNull(),
     urllandingartistames: varchar("urllandingartistames", { length: 1024 }).notNull(),
+    urllandingartistames2: varchar("urllandingartistames2", { length: 1024 }).notNull().default(""),
+    urllandingartistames3: varchar("urllandingartistames3", { length: 1024 }).notNull().default(""),
     ...timestamps(),
   },
   (t) => [

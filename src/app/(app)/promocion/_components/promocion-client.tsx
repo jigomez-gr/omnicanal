@@ -218,6 +218,8 @@ export function PromocionClient({
     String(new Date().getMonth() + 1).padStart(2, "0"),
   )
   const [monthFeatureUrl, setMonthFeatureUrl] = useState("")
+  const [monthFeatureUrl2, setMonthFeatureUrl2] = useState("")
+  const [monthFeatureUrl3, setMonthFeatureUrl3] = useState("")
 
   // ─── Master/Detail: Material Multimedia para Web ───
   const [editingDetailId, setEditingDetailId] = useState<string | null>(null)
@@ -620,6 +622,8 @@ export function PromocionClient({
     setMonthFeatureYear(f.year)
     setMonthFeatureMonth(f.month)
     setMonthFeatureUrl(f.urllandingartistames)
+    setMonthFeatureUrl2(f.urllandingartistames2 ?? "")
+    setMonthFeatureUrl3(f.urllandingartistames3 ?? "")
     setIsMonthFeatureModalOpen(true)
     setFeedback(`Editando Artista del Mes (${f.month}/${f.year}).`)
   }
@@ -630,6 +634,8 @@ export function PromocionClient({
     setMonthFeatureYear(String(new Date().getFullYear()))
     setMonthFeatureMonth(String(new Date().getMonth() + 1).padStart(2, "0"))
     setMonthFeatureUrl("")
+    setMonthFeatureUrl2("")
+    setMonthFeatureUrl3("")
     setIsMonthFeatureModalOpen(false)
   }
 
@@ -1590,7 +1596,7 @@ export function PromocionClient({
                                     key={mf.id}
                                     className="flex items-center justify-between gap-2 rounded-lg border bg-white p-3 text-xs shadow-2xs"
                                   >
-                                    <div className="min-w-0">
+                                    <div className="min-w-0 space-y-1">
                                       <div className="flex items-center gap-1.5">
                                         <Badge className="bg-amber-100 text-amber-900 text-[10px]">
                                           {mf.month}/{mf.year}
@@ -1602,8 +1608,30 @@ export function PromocionClient({
                                           className="truncate font-medium text-sky-700 hover:underline"
                                           title={mf.urllandingartistames}
                                         >
-                                          {mf.urllandingartistames}
+                                          Landing 1
                                         </a>
+                                        {mf.urllandingartistames2 && (
+                                          <a
+                                            href={mf.urllandingartistames2}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="truncate font-medium text-sky-700 hover:underline"
+                                            title={mf.urllandingartistames2}
+                                          >
+                                            · Landing 2
+                                          </a>
+                                        )}
+                                        {mf.urllandingartistames3 && (
+                                          <a
+                                            href={mf.urllandingartistames3}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="truncate font-medium text-sky-700 hover:underline"
+                                            title={mf.urllandingartistames3}
+                                          >
+                                            · Landing 3
+                                          </a>
+                                        )}
                                       </div>
                                     </div>
                                     <div className="flex shrink-0 items-center gap-1">
@@ -2362,9 +2390,32 @@ export function PromocionClient({
                                         target="_blank"
                                         rel="noreferrer"
                                         className="truncate text-sky-700 hover:underline"
+                                        title={mf.urllandingartistames}
                                       >
-                                        {mf.urllandingartistames}
+                                        Landing 1
                                       </a>
+                                      {mf.urllandingartistames2 && (
+                                        <a
+                                          href={mf.urllandingartistames2}
+                                          target="_blank"
+                                          rel="noreferrer"
+                                          className="truncate text-sky-700 hover:underline"
+                                          title={mf.urllandingartistames2}
+                                        >
+                                          · Landing 2
+                                        </a>
+                                      )}
+                                      {mf.urllandingartistames3 && (
+                                        <a
+                                          href={mf.urllandingartistames3}
+                                          target="_blank"
+                                          rel="noreferrer"
+                                          className="truncate text-sky-700 hover:underline"
+                                          title={mf.urllandingartistames3}
+                                        >
+                                          · Landing 3
+                                        </a>
+                                      )}
                                     </div>
                                     <div className="flex shrink-0 items-center gap-1">
                                       <Button
@@ -2929,12 +2980,30 @@ export function PromocionClient({
                       </div>
                     </div>
                     <div>
-                      <Label>URL Landing Artista del Mes (urllandingartistames) *</Label>
+                      <Label>URL Landing 1 Artista del Mes (urllandingartistames) *</Label>
                       <Input
                         value={monthFeatureUrl}
                         onChange={(e) => setMonthFeatureUrl(e.target.value)}
                         maxLength={1024}
                         placeholder="https://soniqueteflamenco.com/artista-del-mes/..."
+                      />
+                    </div>
+                    <div>
+                      <Label>URL Landing 2 Artista del Mes (urllandingartistames2) *</Label>
+                      <Input
+                        value={monthFeatureUrl2}
+                        onChange={(e) => setMonthFeatureUrl2(e.target.value)}
+                        maxLength={1024}
+                        placeholder="https://soniqueteflamenco.com/artista-del-mes-2/..."
+                      />
+                    </div>
+                    <div>
+                      <Label>URL Landing 3 Artista del Mes (urllandingartistames3) *</Label>
+                      <Input
+                        value={monthFeatureUrl3}
+                        onChange={(e) => setMonthFeatureUrl3(e.target.value)}
+                        maxLength={1024}
+                        placeholder="https://soniqueteflamenco.com/artista-del-mes-3/..."
                       />
                     </div>
                     <DialogFooter className="pt-2">
@@ -2951,7 +3020,9 @@ export function PromocionClient({
                           isPending ||
                           !monthFeatureArtistId ||
                           !/^\d{4}$/.test(monthFeatureYear.trim()) ||
-                          !monthFeatureUrl.trim()
+                          !monthFeatureUrl.trim() ||
+                          !monthFeatureUrl2.trim() ||
+                          !monthFeatureUrl3.trim()
                         }
                         className="bg-amber-800 hover:bg-amber-900 text-white"
                         onClick={() => {
@@ -2962,6 +3033,8 @@ export function PromocionClient({
                                 year: monthFeatureYear.trim(),
                                 month: monthFeatureMonth,
                                 urllandingartistames: monthFeatureUrl.trim(),
+                                urllandingartistames2: monthFeatureUrl2.trim(),
+                                urllandingartistames3: monthFeatureUrl3.trim(),
                               })
                               setFeedback(
                                 `Artista del Mes (${monthFeatureMonth}/${monthFeatureYear}) actualizado.`,
@@ -2972,6 +3045,8 @@ export function PromocionClient({
                                 year: monthFeatureYear.trim(),
                                 month: monthFeatureMonth,
                                 urllandingartistames: monthFeatureUrl.trim(),
+                                urllandingartistames2: monthFeatureUrl2.trim(),
+                                urllandingartistames3: monthFeatureUrl3.trim(),
                               })
                               setFeedback(
                                 `Artista del Mes (${monthFeatureMonth}/${monthFeatureYear}) registrado.`,

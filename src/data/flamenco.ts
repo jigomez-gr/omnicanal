@@ -297,6 +297,16 @@ const createArtistMonthFeatureSchema = z.object({
     .trim()
     .min(1, "La URL de landing del artista del mes es obligatoria.")
     .max(1024),
+  urllandingartistames2: z
+    .string()
+    .trim()
+    .min(1, "La URL de landing 2 del artista del mes es obligatoria.")
+    .max(1024),
+  urllandingartistames3: z
+    .string()
+    .trim()
+    .min(1, "La URL de landing 3 del artista del mes es obligatoria.")
+    .max(1024),
 })
 
 const updateArtistMonthFeatureSchema = createArtistMonthFeatureSchema
@@ -1023,6 +1033,8 @@ export async function createArtistMonthFeature(actor: Actor, rawInput: unknown) 
       year: input.year,
       month: input.month,
       urllandingartistames: input.urllandingartistames,
+      urllandingartistames2: input.urllandingartistames2,
+      urllandingartistames3: input.urllandingartistames3,
     })
     .returning()
   return created
@@ -1038,6 +1050,12 @@ export async function updateArtistMonthFeature(actor: Actor, rawInput: unknown) 
   if (input.month !== undefined) patch.month = input.month
   if (input.urllandingartistames !== undefined) {
     patch.urllandingartistames = input.urllandingartistames
+  }
+  if (input.urllandingartistames2 !== undefined) {
+    patch.urllandingartistames2 = input.urllandingartistames2
+  }
+  if (input.urllandingartistames3 !== undefined) {
+    patch.urllandingartistames3 = input.urllandingartistames3
   }
 
   const [updated] = await db

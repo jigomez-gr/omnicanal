@@ -727,11 +727,19 @@ describe("Agencia de Promoción Flamenca, Cal.com, Stripe y VAPI/Zadarma", () =>
       year: "2026",
       month: "5",
       urllandingartistames: "https://soniqueteflamenco.com/artista-del-mes/2026-05-diego-moron",
+      urllandingartistames2: "https://soniqueteflamenco.com/artista-del-mes/2026-05-diego-moron-2",
+      urllandingartistames3: "https://soniqueteflamenco.com/artista-del-mes/2026-05-diego-moron-3",
     })
     expect(created.year).toBe("2026")
     expect(created.month).toBe("05")
     expect(created.urllandingartistames).toBe(
       "https://soniqueteflamenco.com/artista-del-mes/2026-05-diego-moron",
+    )
+    expect(created.urllandingartistames2).toBe(
+      "https://soniqueteflamenco.com/artista-del-mes/2026-05-diego-moron-2",
+    )
+    expect(created.urllandingartistames3).toBe(
+      "https://soniqueteflamenco.com/artista-del-mes/2026-05-diego-moron-3",
     )
 
     let snapshot = await getFlamencoHubSnapshot(viewer.actor)
@@ -742,10 +750,18 @@ describe("Agencia de Promoción Flamenca, Cal.com, Stripe y VAPI/Zadarma", () =>
       id: created.id,
       month: "06",
       urllandingartistames: "https://soniqueteflamenco.com/artista-del-mes/2026-06-diego-moron",
+      urllandingartistames2: "https://soniqueteflamenco.com/artista-del-mes/2026-06-diego-moron-2",
+      urllandingartistames3: "https://soniqueteflamenco.com/artista-del-mes/2026-06-diego-moron-3",
     })
     expect(updated.month).toBe("06")
     expect(updated.urllandingartistames).toBe(
       "https://soniqueteflamenco.com/artista-del-mes/2026-06-diego-moron",
+    )
+    expect(updated.urllandingartistames2).toBe(
+      "https://soniqueteflamenco.com/artista-del-mes/2026-06-diego-moron-2",
+    )
+    expect(updated.urllandingartistames3).toBe(
+      "https://soniqueteflamenco.com/artista-del-mes/2026-06-diego-moron-3",
     )
 
     await deleteArtistMonthFeature(owner.actor, created.id)
