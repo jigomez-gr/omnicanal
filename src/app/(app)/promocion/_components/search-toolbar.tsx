@@ -10,6 +10,8 @@ interface SearchToolbarProps {
   value: string
   onChange: (value: string) => void
   onSearch?: (value: string) => void
+  onClear?: () => void
+  canClear?: boolean
   placeholder: string
   countLabel: string
   ariaLabel?: string
@@ -18,20 +20,22 @@ interface SearchToolbarProps {
 
 /**
  * Barra de búsqueda limpia y ordenada para los listados de Promoción Artística.
- * Permite buscar al escribir, con el botón "Buscar" (o Enter), limpiar con "Limpiar"
+ * Permite buscar al escribir o al pulsar "Buscar" (o Enter), limpiar con "Limpiar"
  * y alojar una acción principal (como "+ Nuevo ...") alineada a la derecha.
  */
 export function SearchToolbar({
   value,
   onChange,
   onSearch,
+  onClear,
+  canClear,
   placeholder,
   countLabel,
   ariaLabel,
   actionSlot,
 }: SearchToolbarProps) {
   const inputRef = useRef<HTMLInputElement>(null)
-  const hasText = value.length > 0
+  const isClearEnabled = canClear ?? value.length > 0
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -44,7 +48,9 @@ export function SearchToolbar({
 
   function handleClear() {
     onChange("")
-    if (onSearch) {
+    if (onClear) {
+      onClear()
+    } else if (onSearch) {
       onSearch("")
     }
     inputRef.current?.focus()
@@ -84,7 +90,7 @@ export function SearchToolbar({
           type="button"
           size="sm"
           variant="outline"
-          disabled={!hasText}
+          disabled={!isClearEnabled}
           onClick={handleClear}
         >
           <X className="size-3.5" />

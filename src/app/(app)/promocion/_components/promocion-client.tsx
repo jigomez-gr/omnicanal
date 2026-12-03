@@ -143,8 +143,9 @@ export function PromocionClient({
   const [isPending, startTransition] = useTransition()
   const [feedback, setFeedback] = useState<string | null>(null)
 
-  // ─── Buscadores instantáneos de cada Maestro / Sección ───
+  // ─── Buscadores de cada Maestro / Sección ───
   const [searchArtists, setSearchArtists] = useState("")
+  const [appliedArtistSearch, setAppliedArtistSearch] = useState<string | null>(null)
   const [searchReps, setSearchReps] = useState("")
   const [searchVenues, setSearchVenues] = useState("")
   const [searchCatalogServices, setSearchCatalogServices] = useState("")
@@ -378,9 +379,10 @@ export function PromocionClient({
 
   // ─── Listas filtradas por búsqueda (parcial, insensible a mayúsculas y tildes) ───
   const filteredArtists = useMemo(() => {
+    if (appliedArtistSearch === null) return []
     return snapshot.artists.filter((a) => {
       const rep = snapshot.representatives.find((r) => r.id === a.representativeId)
-      return matchesSearchQuery(searchArtists, [
+      return matchesSearchQuery(appliedArtistSearch, [
         a.artisticName,
         a.legalName,
         a.discipline,
@@ -395,7 +397,20 @@ export function PromocionClient({
         rep?.agencyName,
       ])
     })
-  }, [snapshot.artists, snapshot.representatives, searchArtists])
+  }, [snapshot.artists, snapshot.representatives, appliedArtistSearch])
+
+  function handleSearchArtists(query: string) {
+    setExpandedArtistIdForVideos(null)
+    setExpandedArtistIdForDetails(null)
+    setAppliedArtistSearch(query)
+  }
+
+  function handleClearArtists() {
+    setSearchArtists("")
+    setAppliedArtistSearch(null)
+    setExpandedArtistIdForVideos(null)
+    setExpandedArtistIdForDetails(null)
+  }
 
   const filteredReps = useMemo(() => {
     return snapshot.representatives.filter((r) =>
@@ -1214,8 +1229,15 @@ export function PromocionClient({
               <SearchToolbar
                 value={searchArtists}
                 onChange={setSearchArtists}
+                onSearch={handleSearchArtists}
+                onClear={handleClearArtists}
+                canClear={searchArtists.length > 0 || appliedArtistSearch !== null}
                 placeholder="Buscar intérprete por nombre, palo, guitarrista o ciudad..."
-                countLabel={`${filteredArtists.length} de ${snapshot.artists.length} intérpretes`}
+                countLabel={
+                  appliedArtistSearch === null
+                    ? `0 de ${snapshot.artists.length} intérpretes`
+                    : `${filteredArtists.length} de ${snapshot.artists.length} intérpretes`
+                }
                 actionSlot={
                   <Button
                     type="button"
@@ -1230,25 +1252,29 @@ export function PromocionClient({
                 }
               />
 
-              {filteredArtists.length === 0 && (
+              {appliedArtistSearch === null ? (
+                <div className="rounded-xl border border-dashed bg-stone-50 p-6 text-center text-sm text-stone-600">
+                  Escribe un texto (por ejemplo nombre, ciudad, palo o guitarrista) y pulsa{" "}
+                  <strong className="text-stone-900">Buscar</strong> para desplegar los resultados, o pulsa{" "}
+                  <strong className="text-stone-900">Buscar</strong> con el campo vacío para ver todos los intérpretes.
+                </div>
+              ) : filteredArtists.length === 0 ? (
                 <div className="rounded-xl border border-dashed bg-stone-50 p-6 text-center text-sm text-stone-600">
                   <p>
                     No se encontraron intérpretes que coincidan con{" "}
-                    <strong className="text-stone-900">«{searchArtists.trim()}»</strong>.
+                    <strong className="text-stone-900">«{appliedArtistSearch.trim()}»</strong>.
                   </p>
-                  {searchArtists.trim().length > 0 && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setSearchArtists("")}
-                      className="mt-3"
-                    >
-                      Limpiar búsqueda
-                    </Button>
-                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={handleClearArtists}
+                    className="mt-3"
+                  >
+                    Limpiar búsqueda
+                  </Button>
                 </div>
-              )}
+              ) : null}
 
               <div className="space-y-3">
 
@@ -2182,6 +2208,9 @@ export function PromocionClient({
                               setFeedback(
                                 `Intérprete «${artisticName}» dado de alta con su pack de vídeos.`,
                               )
+                              if (appliedArtistSearch === null) {
+                                setAppliedArtistSearch("")
+                              }
                             }
                             resetArtistForm()
                             router.refresh()
