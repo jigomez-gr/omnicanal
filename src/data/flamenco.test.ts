@@ -13,6 +13,7 @@ import {
   confirmEventProvisionalBooking,
   connectZadarmaSipTrunkAction,
   createArtistDigitalService,
+  createArtistMonthFeature,
   createArtistWebMediaDetail,
   createEventProvisionalBooking,
   createFlamencoArtist,
@@ -21,6 +22,7 @@ import {
   createFlamencoMediaAsset,
   createFlamencoRepresentative,
   createFlamencoVenue,
+  deleteArtistMonthFeature,
   deleteArtistWebMediaDetail,
   deleteFlamencoRepresentative,
   evaluateEventMinAttendeesCancellation,
@@ -36,6 +38,7 @@ import {
   syncCallsFromVapi,
   syncFlamencoToolsAction,
   toggleCallReview,
+  updateArtistMonthFeature,
   updateArtistWebMediaDetail,
   updateCalcomConfig,
   updateFlamencoRepresentative,
@@ -710,5 +713,43 @@ describe("Agencia de Promoción Flamenca, Cal.com, Stripe y VAPI/Zadarma", () =>
     expect(a1.representativeId).toBeNull()
     expect(a1.selfRepresented).toBe(true)
     expect(a1.representationNoticeSentAt).toBeTruthy()
+  })
+
+  it("[FLA-MES-01] gestiona la relación master/detail de Artista del Mes (año, mes, urllandingartistames)", async () => {
+    const artist = await createFlamencoArtist(owner.actor, {
+      artisticName: "Diego del Morón",
+      discipline: "toque",
+      baseCacheEur: 1800,
+    })
+
+    const created = await createArtistMonthFeature(owner.actor, {
+      artistId: artist.id,
+      year: "2026",
+      month: "5",
+      urllandingartistames: "https://soniqueteflamenco.com/artista-del-mes/2026-05-diego-moron",
+    })
+    expect(created.year).toBe("2026")
+    expect(created.month).toBe("05")
+    expect(created.urllandingartistames).toBe(
+      "https://soniqueteflamenco.com/artista-del-mes/2026-05-diego-moron",
+    )
+
+    let snapshot = await getFlamencoHubSnapshot(viewer.actor)
+    const artistFeatures = snapshot.artistMonthFeatures.filter((f) => f.artistId === artist.id)
+    expect(artistFeatures.length).toBe(1)
+
+    const updated = await updateArtistMonthFeature(owner.actor, {
+      id: created.id,
+      month: "06",
+      urllandingartistames: "https://soniqueteflamenco.com/artista-del-mes/2026-06-diego-moron",
+    })
+    expect(updated.month).toBe("06")
+    expect(updated.urllandingartistames).toBe(
+      "https://soniqueteflamenco.com/artista-del-mes/2026-06-diego-moron",
+    )
+
+    await deleteArtistMonthFeature(owner.actor, created.id)
+    snapshot = await getFlamencoHubSnapshot(viewer.actor)
+    expect(snapshot.artistMonthFeatures.filter((f) => f.artistId === artist.id).length).toBe(0)
   })
 })

@@ -5,6 +5,7 @@ import {
   configureHostingerDomainEmail,
   confirmEventProvisionalBooking,
   createArtistDigitalService,
+  createArtistMonthFeature,
   createArtistWebMediaDetail,
   createEventProvisionalBooking,
   createFlamencoArtist,
@@ -14,6 +15,7 @@ import {
   createFlamencoRepresentative,
   createFlamencoVenue,
   deleteArtistDigitalService,
+  deleteArtistMonthFeature,
   deleteArtistWebMediaDetail,
   deleteFlamencoArtist,
   deleteFlamencoConcert,
@@ -28,6 +30,7 @@ import {
   scrapeWebEntityForFlamenco,
   simulateAndScheduleConcertOffer,
   updateArtistDigitalService,
+  updateArtistMonthFeature,
   updateArtistWebMediaDetail,
   updateFlamencoArtist,
   updateFlamencoConcert,
@@ -295,6 +298,27 @@ export async function updateArtistWebMediaDetailAction(input: unknown) {
 export async function deleteArtistWebMediaDetailAction(id: string) {
   const actor = await requireActor()
   const res = await deleteArtistWebMediaDetail(actor, id)
+  revalidatePath("/promocion")
+  return res
+}
+
+export async function createArtistMonthFeatureAction(input: unknown) {
+  const actor = await requireActor()
+  const res = await createArtistMonthFeature(actor, input)
+  revalidatePath("/promocion")
+  return res
+}
+
+export async function updateArtistMonthFeatureAction(input: unknown) {
+  const actor = await requireActor()
+  const res = await updateArtistMonthFeature(actor, input)
+  revalidatePath("/promocion")
+  return res
+}
+
+export async function deleteArtistMonthFeatureAction(id: string) {
+  const actor = await requireActor()
+  const res = await deleteArtistMonthFeature(actor, id)
   revalidatePath("/promocion")
   return res
 }

@@ -437,3 +437,21 @@ export const zadarmaSmsRespuesta = pgTable(
   },
   (t) => [index("zadarma_sms_to_phone_idx").on(t.toPhone)],
 ).enableRLS()
+
+export const artistMonthFeatures = pgTable(
+  "artist_month_features",
+  {
+    id: id(),
+    artistId: text("artist_id")
+      .notNull()
+      .references(() => artists.id, { onDelete: "cascade" }),
+    year: varchar("year", { length: 4 }).notNull(),
+    month: varchar("month", { length: 2 }).notNull(),
+    urllandingartistames: varchar("urllandingartistames", { length: 1024 }).notNull(),
+    ...timestamps(),
+  },
+  (t) => [
+    index("artist_month_features_artist_idx").on(t.artistId),
+    index("artist_month_features_period_idx").on(t.year, t.month),
+  ],
+).enableRLS()

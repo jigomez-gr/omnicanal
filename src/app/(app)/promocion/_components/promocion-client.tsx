@@ -82,6 +82,7 @@ import {
   confirmProvisionalBookingAction,
   createArtistAction,
   createArtistDigitalServiceAction,
+  createArtistMonthFeatureAction,
   createArtistWebMediaDetailAction,
   createConcertAction,
   createMediaAssetAction,
@@ -90,6 +91,7 @@ import {
   createVenueAction,
   deleteArtistAction,
   deleteArtistDigitalServiceAction,
+  deleteArtistMonthFeatureAction,
   deleteArtistWebMediaDetailAction,
   deleteCatalogServiceAction,
   deleteConcertAction,
@@ -104,6 +106,7 @@ import {
   simulateConcertOfferAction,
   updateArtistAction,
   updateArtistDigitalServiceAction,
+  updateArtistMonthFeatureAction,
   updateArtistWebMediaDetailAction,
   updateConcertAction,
   updateMediaAssetAction,
@@ -201,9 +204,20 @@ export function PromocionClient({
   const [artistRepId, setArtistRepId] = useState<string>(snapshot.representatives[0]?.id ?? "")
   const [expandedArtistIdForVideos, setExpandedArtistIdForVideos] = useState<string | null>(null)
   const [expandedArtistIdForDetails, setExpandedArtistIdForDetails] = useState<string | null>(null)
+  const [expandedArtistIdForMonthFeatures, setExpandedArtistIdForMonthFeatures] = useState<string | null>(null)
   const [isArtistModalOpen, setIsArtistModalOpen] = useState(false)
   const [isMediaModalOpen, setIsMediaModalOpen] = useState(false)
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false)
+  const [isMonthFeatureModalOpen, setIsMonthFeatureModalOpen] = useState(false)
+
+  // ─── Master/Detail: Artista del Mes (año, mes, urllandingartistames) ───
+  const [editingMonthFeatureId, setEditingMonthFeatureId] = useState<string | null>(null)
+  const [monthFeatureArtistId, setMonthFeatureArtistId] = useState<string>(snapshot.artists[0]?.id ?? "")
+  const [monthFeatureYear, setMonthFeatureYear] = useState<string>(String(new Date().getFullYear()))
+  const [monthFeatureMonth, setMonthFeatureMonth] = useState<string>(
+    String(new Date().getMonth() + 1).padStart(2, "0"),
+  )
+  const [monthFeatureUrl, setMonthFeatureUrl] = useState("")
 
   // ─── Master/Detail: Material Multimedia para Web ───
   const [editingDetailId, setEditingDetailId] = useState<string | null>(null)
@@ -401,6 +415,7 @@ export function PromocionClient({
   function handleSearchArtists(query: string) {
     setExpandedArtistIdForVideos(null)
     setExpandedArtistIdForDetails(null)
+    setExpandedArtistIdForMonthFeatures(null)
     setAppliedArtistSearch(query)
   }
 
@@ -409,6 +424,7 @@ export function PromocionClient({
     setAppliedArtistSearch(null)
     setExpandedArtistIdForVideos(null)
     setExpandedArtistIdForDetails(null)
+    setExpandedArtistIdForMonthFeatures(null)
   }
 
   const filteredReps = useMemo(() => {
@@ -596,6 +612,25 @@ export function PromocionClient({
     setCustomUse("")
     setCustomPieceLabel("")
     setIsMediaModalOpen(false)
+  }
+
+  function loadMonthFeatureForEdit(f: NonNullable<Snapshot["artistMonthFeatures"]>[number]) {
+    setEditingMonthFeatureId(f.id)
+    setMonthFeatureArtistId(f.artistId)
+    setMonthFeatureYear(f.year)
+    setMonthFeatureMonth(f.month)
+    setMonthFeatureUrl(f.urllandingartistames)
+    setIsMonthFeatureModalOpen(true)
+    setFeedback(`Editando Artista del Mes (${f.month}/${f.year}).`)
+  }
+
+  function resetMonthFeatureForm(artistId?: string) {
+    setEditingMonthFeatureId(null)
+    setMonthFeatureArtistId(artistId ?? snapshot.artists[0]?.id ?? "")
+    setMonthFeatureYear(String(new Date().getFullYear()))
+    setMonthFeatureMonth(String(new Date().getMonth() + 1).padStart(2, "0"))
+    setMonthFeatureUrl("")
+    setIsMonthFeatureModalOpen(false)
   }
 
   function loadRepForEdit(r: Snapshot["representatives"][number]) {
@@ -1283,8 +1318,12 @@ export function PromocionClient({
                     const rep = snapshot.representatives.find((r) => r.id === artist.representativeId)
                     const mediaList = snapshot.mediaAssets.filter((m) => m.artistId === artist.id)
                     const webDetails = (snapshot.webMediaDetails ?? []).filter((d) => d.artistId === artist.id)
+                    const monthFeatures = (snapshot.artistMonthFeatures ?? []).filter(
+                      (f) => f.artistId === artist.id,
+                    )
                     const isExpanded = expandedArtistIdForVideos === artist.id
                     const isDetailsExpanded = expandedArtistIdForDetails === artist.id
+                    const isMonthFeaturesExpanded = expandedArtistIdForMonthFeatures === artist.id
 
                     return (
                       <div
@@ -1429,6 +1468,19 @@ export function PromocionClient({
                             </Button>
                             <Button
                               size="sm"
+                              variant={isMonthFeaturesExpanded ? "default" : "outline"}
+                              className="h-8 gap-1 text-xs"
+                              onClick={() =>
+                                setExpandedArtistIdForMonthFeatures(
+                                  isMonthFeaturesExpanded ? null : artist.id,
+                                )
+                              }
+                            >
+                              <Sparkles className="size-3.5" />
+                              Artista del Mes ({monthFeatures.length})
+                            </Button>
+                            <Button
+                              size="sm"
                               variant={isExpanded ? "default" : "outline"}
                               className="h-8 gap-1 text-xs"
                               onClick={() =>
@@ -1500,6 +1552,91 @@ export function PromocionClient({
                             </>
                           )}
                         </div>
+
+                        {/* Desplegable Master / Detail: Artista del Mes (Año, Mes, URL Landing) */}
+                        {isMonthFeaturesExpanded && (
+                          <div className="mt-4 space-y-3 rounded-xl border border-amber-200 bg-amber-50/40 p-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <p className="text-xs font-bold text-amber-950">
+                                  Artista del Mes (Master / Detail) · {artist.artisticName}
+                                </p>
+                                <p className="text-[11px] text-amber-800">
+                                  Histórico de meses/años en los que el intérprete es Artista del Mes y su landing dedicada
+                                </p>
+                              </div>
+                              <Button
+                                size="sm"
+                                className="h-7 text-xs bg-amber-800 hover:bg-amber-900 text-white"
+                                disabled={!canManage}
+                                onClick={() => {
+                                  resetMonthFeatureForm(artist.id)
+                                  setIsMonthFeatureModalOpen(true)
+                                }}
+                              >
+                                <Plus className="size-3 mr-1" />
+                                Añadir Mes/Año
+                              </Button>
+                            </div>
+
+                            {monthFeatures.length === 0 ? (
+                              <div className="rounded-lg border border-dashed border-amber-200 bg-white p-4 text-center text-xs text-stone-500">
+                                Este intérprete aún no tiene registros de Artista del Mes. Pulsa en «Añadir Mes/Año» para crear uno.
+                              </div>
+                            ) : (
+                              <div className="grid gap-2 sm:grid-cols-2">
+                                {monthFeatures.map((mf) => (
+                                  <div
+                                    key={mf.id}
+                                    className="flex items-center justify-between gap-2 rounded-lg border bg-white p-3 text-xs shadow-2xs"
+                                  >
+                                    <div className="min-w-0">
+                                      <div className="flex items-center gap-1.5">
+                                        <Badge className="bg-amber-100 text-amber-900 text-[10px]">
+                                          {mf.month}/{mf.year}
+                                        </Badge>
+                                        <a
+                                          href={mf.urllandingartistames}
+                                          target="_blank"
+                                          rel="noreferrer"
+                                          className="truncate font-medium text-sky-700 hover:underline"
+                                          title={mf.urllandingartistames}
+                                        >
+                                          {mf.urllandingartistames}
+                                        </a>
+                                      </div>
+                                    </div>
+                                    <div className="flex shrink-0 items-center gap-1">
+                                      <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        className="h-6 px-2 text-[11px]"
+                                        onClick={() => loadMonthFeatureForEdit(mf)}
+                                      >
+                                        Editar
+                                      </Button>
+                                      <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        className="h-6 px-2 text-[11px] text-rose-700 hover:bg-rose-50"
+                                        disabled={!canManage || isPending}
+                                        onClick={() => {
+                                          startTransition(async () => {
+                                            await deleteArtistMonthFeatureAction(mf.id)
+                                            setFeedback(`Registro Artista del Mes (${mf.month}/${mf.year}) eliminado.`)
+                                            router.refresh()
+                                          })
+                                        }}
+                                      >
+                                        Borrar
+                                      </Button>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
 
                         {/* Desplegable Master / Detail: Material Multimedia para Web */}
                         {isDetailsExpanded && (
@@ -2175,6 +2312,94 @@ export function PromocionClient({
                           Puedes usar etiquetas HTML estándar como &lt;p&gt;, &lt;b&gt;, &lt;ul&gt;, &lt;li&gt; o &lt;a href=&quot;...&quot;&gt;.
                         </p>
                       </div>
+
+                      {/* ─── Master/Detail dentro del formulario: Artista del Mes ─── */}
+                      {editingArtistId && (
+                        <div className="sm:col-span-2 mt-2 rounded-xl border border-amber-200 bg-amber-50/40 p-3.5 space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <Label className="font-bold text-amber-950 flex items-center gap-1.5">
+                              <Sparkles className="size-4 text-amber-700" />
+                              Artista del Mes (Master / Detail)
+                            </Label>
+                            <Button
+                              type="button"
+                              size="sm"
+                              className="h-7 text-xs bg-amber-800 hover:bg-amber-900 text-white"
+                              disabled={!canManage}
+                              onClick={() => {
+                                resetMonthFeatureForm(editingArtistId)
+                                setIsMonthFeatureModalOpen(true)
+                              }}
+                            >
+                              <Plus className="size-3 mr-1" />
+                              Añadir Mes/Año
+                            </Button>
+                          </div>
+                          {(() => {
+                            const list = (snapshot.artistMonthFeatures ?? []).filter(
+                              (f) => f.artistId === editingArtistId,
+                            )
+                            if (list.length === 0) {
+                              return (
+                                <p className="text-xs text-stone-500">
+                                  Sin meses asignados aún. Pulsa «Añadir Mes/Año» para asociar un mes, año y su URL landing.
+                                </p>
+                              )
+                            }
+                            return (
+                              <div className="space-y-1.5">
+                                {list.map((mf) => (
+                                  <div
+                                    key={mf.id}
+                                    className="flex items-center justify-between gap-2 rounded-lg border bg-white px-2.5 py-1.5 text-xs"
+                                  >
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <Badge className="bg-amber-100 text-amber-900 text-[10px]">
+                                        {mf.month}/{mf.year}
+                                      </Badge>
+                                      <a
+                                        href={mf.urllandingartistames}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="truncate text-sky-700 hover:underline"
+                                      >
+                                        {mf.urllandingartistames}
+                                      </a>
+                                    </div>
+                                    <div className="flex shrink-0 items-center gap-1">
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="ghost"
+                                        className="h-6 px-2 text-[11px]"
+                                        onClick={() => loadMonthFeatureForEdit(mf)}
+                                      >
+                                        Editar
+                                      </Button>
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="ghost"
+                                        className="h-6 px-2 text-[11px] text-rose-700 hover:bg-rose-50"
+                                        disabled={!canManage || isPending}
+                                        onClick={() => {
+                                          startTransition(async () => {
+                                            await deleteArtistMonthFeatureAction(mf.id)
+                                            setFeedback(`Registro Artista del Mes (${mf.month}/${mf.year}) eliminado.`)
+                                            router.refresh()
+                                          })
+                                        }}
+                                      >
+                                        Borrar
+                                      </Button>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )
+                          })()}
+                        </div>
+                      )}
                     </div>
 
                     <DialogFooter className="pt-2">
@@ -2632,6 +2857,134 @@ export function PromocionClient({
                         </Button>
                       </DialogFooter>
                     </div>
+                  </div>
+                </DialogContent>
+              </Dialog>
+
+              {/* Modal Master / Detail: Artista del Mes (Año, Mes, URL Landing) */}
+              <Dialog
+                open={isMonthFeatureModalOpen}
+                onOpenChange={(open) => {
+                  if (!open) resetMonthFeatureForm(monthFeatureArtistId)
+                  else setIsMonthFeatureModalOpen(true)
+                }}
+              >
+                <DialogContent className="sm:max-w-md">
+                  <DialogHeader>
+                    <DialogTitle className="flex items-center gap-1.5 text-amber-950">
+                      <Sparkles className="size-4 text-amber-700" />
+                      {editingMonthFeatureId ? "Editar Artista del Mes" : "Añadir Artista del Mes"}
+                    </DialogTitle>
+                    <DialogDescription>
+                      Asocia el intérprete a un mes y año concretos con su URL de landing (urllandingartistames).
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="space-y-3">
+                    <div>
+                      <Label>Intérprete *</Label>
+                      <select
+                        className="w-full rounded-md border px-3 py-2 text-sm bg-white"
+                        value={monthFeatureArtistId}
+                        disabled={Boolean(editingMonthFeatureId)}
+                        onChange={(e) => setMonthFeatureArtistId(e.target.value)}
+                      >
+                        <option value="">Selecciona intérprete...</option>
+                        {snapshot.artists.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.artisticName}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <Label>Año (4 dígitos) *</Label>
+                        <Input
+                          value={monthFeatureYear}
+                          onChange={(e) => setMonthFeatureYear(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                          maxLength={4}
+                          placeholder="2026"
+                        />
+                      </div>
+                      <div>
+                        <Label>Mes (2 dígitos) *</Label>
+                        <select
+                          className="w-full rounded-md border px-3 py-2 text-sm bg-white"
+                          value={monthFeatureMonth}
+                          onChange={(e) => setMonthFeatureMonth(e.target.value)}
+                        >
+                          <option value="01">01 - Enero</option>
+                          <option value="02">02 - Febrero</option>
+                          <option value="03">03 - Marzo</option>
+                          <option value="04">04 - Abril</option>
+                          <option value="05">05 - Mayo</option>
+                          <option value="06">06 - Junio</option>
+                          <option value="07">07 - Julio</option>
+                          <option value="08">08 - Agosto</option>
+                          <option value="09">09 - Septiembre</option>
+                          <option value="10">10 - Octubre</option>
+                          <option value="11">11 - Noviembre</option>
+                          <option value="12">12 - Diciembre</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div>
+                      <Label>URL Landing Artista del Mes (urllandingartistames) *</Label>
+                      <Input
+                        value={monthFeatureUrl}
+                        onChange={(e) => setMonthFeatureUrl(e.target.value)}
+                        maxLength={1024}
+                        placeholder="https://soniqueteflamenco.com/artista-del-mes/..."
+                      />
+                    </div>
+                    <DialogFooter className="pt-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => resetMonthFeatureForm(monthFeatureArtistId)}
+                      >
+                        Cancelar
+                      </Button>
+                      <Button
+                        disabled={
+                          !canManage ||
+                          isPending ||
+                          !monthFeatureArtistId ||
+                          !/^\d{4}$/.test(monthFeatureYear.trim()) ||
+                          !monthFeatureUrl.trim()
+                        }
+                        className="bg-amber-800 hover:bg-amber-900 text-white"
+                        onClick={() => {
+                          startTransition(async () => {
+                            if (editingMonthFeatureId) {
+                              await updateArtistMonthFeatureAction({
+                                id: editingMonthFeatureId,
+                                year: monthFeatureYear.trim(),
+                                month: monthFeatureMonth,
+                                urllandingartistames: monthFeatureUrl.trim(),
+                              })
+                              setFeedback(
+                                `Artista del Mes (${monthFeatureMonth}/${monthFeatureYear}) actualizado.`,
+                              )
+                            } else {
+                              await createArtistMonthFeatureAction({
+                                artistId: monthFeatureArtistId,
+                                year: monthFeatureYear.trim(),
+                                month: monthFeatureMonth,
+                                urllandingartistames: monthFeatureUrl.trim(),
+                              })
+                              setFeedback(
+                                `Artista del Mes (${monthFeatureMonth}/${monthFeatureYear}) registrado.`,
+                              )
+                            }
+                            resetMonthFeatureForm(monthFeatureArtistId)
+                            router.refresh()
+                          })
+                        }}
+                      >
+                        {editingMonthFeatureId ? "Guardar Cambios" : "Guardar Artista del Mes"}
+                      </Button>
+                    </DialogFooter>
                   </div>
                 </DialogContent>
               </Dialog>

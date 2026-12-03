@@ -5,6 +5,7 @@ import { db } from "@/db"
 import {
   agents,
   artistDigitalServices,
+  artistMonthFeatures,
   artists,
   artistWebMediaDetails,
   businessSettings,
@@ -274,6 +275,31 @@ const createArtistWebMediaDetailSchema = z.object({
 })
 
 const updateArtistWebMediaDetailSchema = createArtistWebMediaDetailSchema
+  .omit({ artistId: true })
+  .partial()
+  .extend({
+    id: z.string().uuid(),
+  })
+
+const createArtistMonthFeatureSchema = z.object({
+  artistId: z.string().uuid("Debes indicar un intérprete."),
+  year: z
+    .string()
+    .trim()
+    .regex(/^\d{4}$/, "El año debe tener 4 dígitos (ej. 2026)."),
+  month: z
+    .string()
+    .trim()
+    .regex(/^(0?[1-9]|1[0-2])$/, "El mes debe estar entre 01 y 12.")
+    .transform((m) => m.padStart(2, "0")),
+  urllandingartistames: z
+    .string()
+    .trim()
+    .min(1, "La URL de landing del artista del mes es obligatoria.")
+    .max(1024),
+})
+
+const updateArtistMonthFeatureSchema = createArtistMonthFeatureSchema
   .omit({ artistId: true })
   .partial()
   .extend({
@@ -727,6 +753,7 @@ export async function getFlamencoHubSnapshot(actor: Actor) {
     vapiRowList,
     agentRows,
     detailMediaRows,
+    artistMonthFeatureRows,
   ] = await Promise.all([
     db.select().from(artists).orderBy(desc(artists.createdAt)),
     db.select().from(representatives).orderBy(desc(representatives.createdAt)),
@@ -742,6 +769,7 @@ export async function getFlamencoHubSnapshot(actor: Actor) {
     db.select().from(vapiSettings).limit(1),
     db.select().from(agents).orderBy(desc(agents.updatedAt)).limit(5),
     db.select().from(artistWebMediaDetails).orderBy(asc(artistWebMediaDetails.orden), asc(artistWebMediaDetails.createdAt)),
+    db.select().from(artistMonthFeatures).orderBy(desc(artistMonthFeatures.year), desc(artistMonthFeatures.month)),
   ])
 
   const vapiRow = vapiRowList[0]
@@ -768,6 +796,7 @@ export async function getFlamencoHubSnapshot(actor: Actor) {
     contracts: contractRows,
     mediaAssets: mediaRows,
     webMediaDetails: detailMediaRows,
+    artistMonthFeatures: artistMonthFeatureRows,
     concertOffers: offerRows,
     digitalServices: digitalServiceRows,
     mediaCatalog: FLAMENCO_MEDIA_PIECES,
@@ -980,6 +1009,49 @@ export async function updateArtistWebMediaDetail(actor: Actor, rawInput: unknown
 export async function deleteArtistWebMediaDetail(actor: Actor, id: string) {
   assertCan(actor, PERMISSIONS.campaigns.manage)
   await db.delete(artistWebMediaDetails).where(eq(artistWebMediaDetails.id, id))
+  return { ok: true }
+}
+
+export async function createArtistMonthFeature(actor: Actor, rawInput: unknown) {
+  assertCan(actor, PERMISSIONS.campaigns.manage)
+  const input = parseInput(createArtistMonthFeatureSchema, rawInput)
+
+  const [created] = await db
+    .insert(artistMonthFeatures)
+    .values({
+      artistId: input.artistId,
+      year: input.year,
+      month: input.month,
+      urllandingartistames: input.urllandingartistames,
+    })
+    .returning()
+  return created
+}
+
+export async function updateArtistMonthFeature(actor: Actor, rawInput: unknown) {
+  assertCan(actor, PERMISSIONS.campaigns.manage)
+  const input = parseInput(updateArtistMonthFeatureSchema, rawInput)
+  const patch: Record<string, unknown> = {
+    updatedAt: new Date(),
+  }
+  if (input.year !== undefined) patch.year = input.year
+  if (input.month !== undefined) patch.month = input.month
+  if (input.urllandingartistames !== undefined) {
+    patch.urllandingartistames = input.urllandingartistames
+  }
+
+  const [updated] = await db
+    .update(artistMonthFeatures)
+    .set(patch)
+    .where(eq(artistMonthFeatures.id, input.id))
+    .returning()
+  if (!updated) throw new NotFoundError("Registro de Artista del Mes no encontrado.")
+  return updated
+}
+
+export async function deleteArtistMonthFeature(actor: Actor, id: string) {
+  assertCan(actor, PERMISSIONS.campaigns.manage)
+  await db.delete(artistMonthFeatures).where(eq(artistMonthFeatures.id, id))
   return { ok: true }
 }
 
