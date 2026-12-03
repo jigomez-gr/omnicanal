@@ -18,7 +18,6 @@ import {
   Music,
   PlayCircle,
   Plus,
-  Search,
   Send,
   Settings2,
   ShieldAlert,
@@ -76,6 +75,8 @@ import {
   type MediaSourcePlatform,
   type VenueKind,
 } from "@/lib/flamenco/catalog"
+import { matchesSearchQuery } from "@/lib/flamenco/search"
+import { SearchToolbar } from "./search-toolbar"
 import {
   configureHostingerEmailAction,
   confirmProvisionalBookingAction,
@@ -376,85 +377,94 @@ export function PromocionClient({
   }
   const [deletionConfirm, setDeletionConfirm] = useState<DeletionConfirmation | null>(null)
 
-  // ─── Listas filtradas por búsqueda instantánea ───
+  // ─── Listas filtradas por búsqueda (parcial, insensible a mayúsculas y tildes) ───
   const filteredArtists = useMemo(() => {
-    const q = searchArtists.trim().toLowerCase()
-    if (!q) return snapshot.artists
-    return snapshot.artists.filter(
-      (a) =>
-        a.artisticName.toLowerCase().includes(q) ||
-        (a.legalName || "").toLowerCase().includes(q) ||
-        a.discipline.toLowerCase().includes(q) ||
-        a.city.toLowerCase().includes(q) ||
-        (a.leadGuitarist || "").toLowerCase().includes(q) ||
-        (Array.isArray(a.styles) ? a.styles.join(" ") : "").toLowerCase().includes(q),
-    )
-  }, [snapshot.artists, searchArtists])
+    return snapshot.artists.filter((a) => {
+      const rep = snapshot.representatives.find((r) => r.id === a.representativeId)
+      return matchesSearchQuery(searchArtists, [
+        a.artisticName,
+        a.legalName,
+        a.discipline,
+        ARTIST_DISCIPLINE_LABELS[a.discipline as ArtistDiscipline],
+        a.city,
+        a.leadGuitarist,
+        a.styles,
+        a.groupFormation,
+        a.biography,
+        a.email,
+        a.phone,
+        rep?.fullName,
+        rep?.agencyName,
+      ])
+    })
+  }, [snapshot.artists, snapshot.representatives, searchArtists])
 
   const filteredReps = useMemo(() => {
-    const q = searchReps.trim().toLowerCase()
-    if (!q) return snapshot.representatives
-    return snapshot.representatives.filter(
-      (r) =>
-        r.fullName.toLowerCase().includes(q) ||
-        (r.agencyName || "").toLowerCase().includes(q) ||
-        r.city.toLowerCase().includes(q) ||
-        r.roleKind.toLowerCase().includes(q),
+    return snapshot.representatives.filter((r) =>
+      matchesSearchQuery(searchReps, [
+        r.fullName,
+        r.agencyName,
+        r.city,
+        r.roleKind,
+        r.email,
+        r.phone,
+      ]),
     )
   }, [snapshot.representatives, searchReps])
 
   const filteredVenues = useMemo(() => {
-    const q = searchVenues.trim().toLowerCase()
-    if (!q) return snapshot.venues
-    return snapshot.venues.filter(
-      (v) =>
-        v.name.toLowerCase().includes(q) ||
-        v.city.toLowerCase().includes(q) ||
-        v.kind.toLowerCase().includes(q) ||
-        (v.programmerName || "").toLowerCase().includes(q) ||
-        (v.email || "").toLowerCase().includes(q),
+    return snapshot.venues.filter((v) =>
+      matchesSearchQuery(searchVenues, [
+        v.name,
+        v.city,
+        v.kind,
+        VENUE_KIND_LABELS[v.kind as VenueKind],
+        v.programmerName,
+        v.email,
+        v.phone,
+      ]),
     )
   }, [snapshot.venues, searchVenues])
 
   const filteredCatalogServices = useMemo(() => {
-    const q = searchCatalogServices.trim().toLowerCase()
-    if (!q) return snapshot.catalogServices
-    return snapshot.catalogServices.filter(
-      (s) =>
-        s.name.toLowerCase().includes(q) ||
-        (s.category || "").toLowerCase().includes(q) ||
-        (s.description || "").toLowerCase().includes(q) ||
-        (s.eventDatesText || "").toLowerCase().includes(q),
-    )
-  }, [snapshot.catalogServices, searchCatalogServices])
+    return snapshot.catalogServices.filter((s) => {
+      const artist = snapshot.artists.find((a) => a.id === s.artistId)
+      return matchesSearchQuery(searchCatalogServices, [
+        s.name,
+        s.category,
+        s.description,
+        s.eventDatesText,
+        artist?.artisticName,
+      ])
+    })
+  }, [snapshot.catalogServices, snapshot.artists, searchCatalogServices])
 
   const filteredConcerts = useMemo(() => {
-    const q = searchConcerts.trim().toLowerCase()
-    if (!q) return snapshot.concerts
     return snapshot.concerts.filter((c) => {
       const artist = snapshot.artists.find((a) => a.id === c.artistId)
       const venue = snapshot.venues.find((v) => v.id === c.venueId)
-      return (
-        c.title.toLowerCase().includes(q) ||
-        c.eventKind.toLowerCase().includes(q) ||
-        c.status.toLowerCase().includes(q) ||
-        (artist?.artisticName || "").toLowerCase().includes(q) ||
-        (venue?.name || "").toLowerCase().includes(q)
-      )
+      return matchesSearchQuery(searchConcerts, [
+        c.title,
+        c.eventKind,
+        EVENT_KIND_LABELS[c.eventKind as EventKind],
+        c.status,
+        CONCERT_STATUS_LABELS[c.status],
+        artist?.artisticName,
+        venue?.name,
+        venue?.city,
+      ])
     })
   }, [snapshot.concerts, snapshot.artists, snapshot.venues, searchConcerts])
 
   const filteredDigitalServices = useMemo(() => {
-    const q = searchDigitalServices.trim().toLowerCase()
-    if (!q) return snapshot.digitalServices
     return snapshot.digitalServices.filter((ds) => {
       const artist = snapshot.artists.find((a) => a.id === ds.artistId)
-      return (
-        ds.packName.toLowerCase().includes(q) ||
-        ds.status.toLowerCase().includes(q) ||
-        (ds.landingDomain || "").toLowerCase().includes(q) ||
-        (artist?.artisticName || "").toLowerCase().includes(q)
-      )
+      return matchesSearchQuery(searchDigitalServices, [
+        ds.packName,
+        ds.status,
+        ds.landingDomain,
+        artist?.artisticName,
+      ])
     })
   }, [snapshot.digitalServices, snapshot.artists, searchDigitalServices])
 
@@ -1193,22 +1203,34 @@ export function PromocionClient({
           {maintSubTab === "interpretes_videos" && (
             <div className="space-y-8">
               <div className="grid gap-6 lg:grid-cols-12">
-                {/* Listado con buscador instantáneo */}
+                {/* Listado con buscador */}
                 <div className="space-y-4 lg:col-span-7">
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-white p-3.5">
-                    <div className="relative flex-1 min-w-[220px]">
-                      <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-stone-400" />
-                      <Input
-                        value={searchArtists}
-                        onChange={(e) => setSearchArtists(e.target.value)}
-                        placeholder="Buscar intérprete por nombre, palo, guitarrista o ciudad..."
-                        className="pl-9 text-sm"
-                      />
+                  <SearchToolbar
+                    value={searchArtists}
+                    onChange={setSearchArtists}
+                    placeholder="Buscar intérprete por nombre, palo, guitarrista o ciudad..."
+                    countLabel={`${filteredArtists.length} de ${snapshot.artists.length} intérpretes`}
+                  />
+
+                  {filteredArtists.length === 0 && (
+                    <div className="rounded-xl border border-dashed bg-stone-50 p-6 text-center text-sm text-stone-600">
+                      <p>
+                        No se encontraron intérpretes que coincidan con{" "}
+                        <strong className="text-stone-900">«{searchArtists.trim()}»</strong>.
+                      </p>
+                      {searchArtists.trim().length > 0 && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setSearchArtists("")}
+                          className="mt-3"
+                        >
+                          Limpiar búsqueda
+                        </Button>
+                      )}
                     </div>
-                    <Badge variant="secondary">
-                      {filteredArtists.length} de {snapshot.artists.length} intérpretes
-                    </Badge>
-                  </div>
+                  )}
 
                   {filteredArtists.map((artist) => {
                     const rep = snapshot.representatives.find((r) => r.id === artist.representativeId)
@@ -2504,18 +2526,12 @@ export function PromocionClient({
           {maintSubTab === "representantes" && (
             <div className="grid gap-6 lg:grid-cols-12">
               <div className="space-y-4 lg:col-span-7">
-                <div className="flex items-center justify-between gap-2 rounded-xl border bg-white p-3.5">
-                  <div className="relative flex-1">
-                    <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-stone-400" />
-                    <Input
-                      value={searchReps}
-                      onChange={(e) => setSearchReps(e.target.value)}
-                      placeholder="Buscar representante por nombre, agencia o ciudad..."
-                      className="pl-9 text-sm"
-                    />
-                  </div>
-                  <Badge variant="secondary">{filteredReps.length} representantes</Badge>
-                </div>
+                <SearchToolbar
+                  value={searchReps}
+                  onChange={setSearchReps}
+                  placeholder="Buscar representante por nombre, agencia o ciudad..."
+                  countLabel={`${filteredReps.length} representantes`}
+                />
 
                 {filteredReps.map((rep) => (
                   <div
@@ -2934,18 +2950,12 @@ export function PromocionClient({
           {maintSubTab === "salas_ateneos" && (
             <div className="grid gap-6 lg:grid-cols-12">
               <div className="space-y-4 lg:col-span-7">
-                <div className="flex items-center justify-between gap-2 rounded-xl border bg-white p-3.5">
-                  <div className="relative flex-1">
-                    <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-stone-400" />
-                    <Input
-                      value={searchVenues}
-                      onChange={(e) => setSearchVenues(e.target.value)}
-                      placeholder="Buscar sala, tablao, ateneo o ayuntamiento..."
-                      className="pl-9 text-sm"
-                    />
-                  </div>
-                  <Badge variant="secondary">{filteredVenues.length} salas/entidades</Badge>
-                </div>
+                <SearchToolbar
+                  value={searchVenues}
+                  onChange={setSearchVenues}
+                  placeholder="Buscar sala, tablao, ateneo o ayuntamiento..."
+                  countLabel={`${filteredVenues.length} salas/entidades`}
+                />
 
                 {filteredVenues.map((v) => (
                   <div
@@ -3136,18 +3146,12 @@ export function PromocionClient({
                   <strong>Fuente Única de Verdad (equivalente a crm_salvadora):</strong> Todos los servicios y eventos de esta lista están integrados en la <strong>Agenda (/agenda)</strong> y se publican en tiempo real en <code>/api/widget/services</code> para la Landing, WhatsApp, Telegram, VAPI y Correo.
                 </div>
 
-                <div className="flex items-center justify-between gap-2 rounded-xl border bg-white p-3.5">
-                  <div className="relative flex-1">
-                    <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-stone-400" />
-                    <Input
-                      value={searchCatalogServices}
-                      onChange={(e) => setSearchCatalogServices(e.target.value)}
-                      placeholder="Buscar servicio o actividad por nombre, categoría o fechas..."
-                      className="pl-9 text-sm"
-                    />
-                  </div>
-                  <Badge variant="secondary">{filteredCatalogServices.length} servicios</Badge>
-                </div>
+                <SearchToolbar
+                  value={searchCatalogServices}
+                  onChange={setSearchCatalogServices}
+                  placeholder="Buscar servicio o actividad por nombre, categoría o fechas..."
+                  countLabel={`${filteredCatalogServices.length} servicios`}
+                />
 
                 {filteredCatalogServices.map((svc) => (
                   <div
@@ -3634,18 +3638,12 @@ export function PromocionClient({
       {mainSection === "c_conciertos" && (
         <div className="grid gap-6 lg:grid-cols-12">
           <div className="space-y-4 lg:col-span-7">
-            <div className="flex items-center justify-between gap-2 rounded-xl border bg-white p-3.5">
-              <div className="relative flex-1">
-                <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-stone-400" />
-                <Input
-                  value={searchConcerts}
-                  onChange={(e) => setSearchConcerts(e.target.value)}
-                  placeholder="Buscar concierto, viaje flamenco, conferencia, intérprete o sala..."
-                  className="pl-9 text-sm"
-                />
-              </div>
-              <Badge variant="secondary">{filteredConcerts.length} eventos</Badge>
-            </div>
+            <SearchToolbar
+              value={searchConcerts}
+              onChange={setSearchConcerts}
+              placeholder="Buscar concierto, viaje flamenco, conferencia, intérprete o sala..."
+              countLabel={`${filteredConcerts.length} eventos`}
+            />
 
             {filteredConcerts.map((c) => {
               const artist = snapshot.artists.find((a) => a.id === c.artistId)
@@ -4285,18 +4283,12 @@ export function PromocionClient({
       {mainSection === "f_servicios_artistas" && (
         <div className="grid gap-6 lg:grid-cols-12">
           <div className="space-y-4 lg:col-span-7">
-            <div className="flex items-center justify-between gap-2 rounded-xl border bg-white p-3.5">
-              <div className="relative flex-1">
-                <Search className="pointer-events-none absolute left-3 top-2.5 size-4 text-stone-400" />
-                <Input
-                  value={searchDigitalServices}
-                  onChange={(e) => setSearchDigitalServices(e.target.value)}
-                  placeholder="Buscar servicio digital por artista, pack o dominio..."
-                  className="pl-9 text-sm"
-                />
-              </div>
-              <Badge variant="secondary">{filteredDigitalServices.length} packs activos</Badge>
-            </div>
+            <SearchToolbar
+              value={searchDigitalServices}
+              onChange={setSearchDigitalServices}
+              placeholder="Buscar servicio digital por artista, pack o dominio..."
+              countLabel={`${filteredDigitalServices.length} packs activos`}
+            />
 
             {filteredDigitalServices.map((ds) => {
               const artist = snapshot.artists.find((a) => a.id === ds.artistId)
