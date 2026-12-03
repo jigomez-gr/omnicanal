@@ -197,12 +197,11 @@ export function PromocionClient({
   const [artistBio, setArtistBio] = useState("")
   const [showBioPreview, setShowBioPreview] = useState(false)
   const [artistRepId, setArtistRepId] = useState<string>(snapshot.representatives[0]?.id ?? "")
-  const [expandedArtistIdForVideos, setExpandedArtistIdForVideos] = useState<string | null>(
-    snapshot.artists[0]?.id ?? null,
-  )
-  const [expandedArtistIdForDetails, setExpandedArtistIdForDetails] = useState<string | null>(
-    snapshot.artists[0]?.id ?? null,
-  )
+  const [expandedArtistIdForVideos, setExpandedArtistIdForVideos] = useState<string | null>(null)
+  const [expandedArtistIdForDetails, setExpandedArtistIdForDetails] = useState<string | null>(null)
+  const [isArtistModalOpen, setIsArtistModalOpen] = useState(false)
+  const [isMediaModalOpen, setIsMediaModalOpen] = useState(false)
+  const [isDetailModalOpen, setIsDetailModalOpen] = useState(false)
 
   // ─── Master/Detail: Material Multimedia para Web ───
   const [editingDetailId, setEditingDetailId] = useState<string | null>(null)
@@ -390,7 +389,6 @@ export function PromocionClient({
         a.leadGuitarist,
         a.styles,
         a.groupFormation,
-        a.biography,
         a.email,
         a.phone,
         rep?.fullName,
@@ -496,6 +494,7 @@ export function PromocionClient({
     setArtistPatReal(a.patreal ?? "")
     setArtistBio(a.biography ?? "")
     setArtistRepId(a.representativeId ?? "")
+    setIsArtistModalOpen(true)
     setFeedback(`Editando intérprete «${a.artisticName}». Modifica los campos y pulsa Guardar.`)
   }
 
@@ -514,6 +513,12 @@ export function PromocionClient({
     setArtistImagenPrincipal("")
     setArtistMimeType(".jpg")
     setArtistPatReal("")
+    setIsArtistModalOpen(false)
+  }
+
+  function openNewArtistModal() {
+    resetArtistForm()
+    setIsArtistModalOpen(true)
   }
 
   function handleModifyArtistDirectly(artist: Snapshot["artists"][number]) {
@@ -535,6 +540,7 @@ export function PromocionClient({
     setDetailTooltip(d.tooltip)
     setDetailVisibleWeb(d.visibleWeb)
     setDetailOrden(String(d.orden ?? 0))
+    setIsDetailModalOpen(true)
     setFeedback(`Editando detalle multimedia «${d.textoMostrar || d.path}».`)
   }
 
@@ -550,6 +556,7 @@ export function PromocionClient({
     setShowDetailTooltipPreview(false)
     setDetailVisibleWeb(true)
     setDetailOrden("0")
+    setIsDetailModalOpen(false)
   }
 
   function loadMediaForEdit(m: Snapshot["mediaAssets"][number]) {
@@ -562,6 +569,7 @@ export function PromocionClient({
     setCustomTitle(m.title)
     setPieceUrl(m.fileUrl)
     setCustomUse(m.recommendedUse)
+    setIsMediaModalOpen(true)
     setFeedback(`Editando pieza multimedia «${m.title}».`)
   }
 
@@ -571,6 +579,7 @@ export function PromocionClient({
     setPieceUrl("")
     setCustomUse("")
     setCustomPieceLabel("")
+    setIsMediaModalOpen(false)
   }
 
   function loadRepForEdit(r: Snapshot["representatives"][number]) {
@@ -1199,38 +1208,49 @@ export function PromocionClient({
             </button>
           </div>
 
-          {/* ─── SUB-PESTAÑA b.1: INTÉRPRETES + PACK DE VÍDEOS (Búsqueda + Alta + Modificación + Baja) ─── */}
+          {/* ─── SUB-PESTAÑA b.1: INTÉRPRETES (Diseño limpio: Buscar, Limpiar, Altas, Edición y Borrado) ─── */}
           {maintSubTab === "interpretes_videos" && (
-            <div className="space-y-8">
-              <div className="grid gap-6 lg:grid-cols-12">
-                {/* Listado con buscador */}
-                <div className="space-y-4 lg:col-span-7">
-                  <SearchToolbar
-                    value={searchArtists}
-                    onChange={setSearchArtists}
-                    placeholder="Buscar intérprete por nombre, palo, guitarrista o ciudad..."
-                    countLabel={`${filteredArtists.length} de ${snapshot.artists.length} intérpretes`}
-                  />
+            <div className="space-y-4">
+              <SearchToolbar
+                value={searchArtists}
+                onChange={setSearchArtists}
+                placeholder="Buscar intérprete por nombre, palo, guitarrista o ciudad..."
+                countLabel={`${filteredArtists.length} de ${snapshot.artists.length} intérpretes`}
+                actionSlot={
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={!canManage}
+                    onClick={openNewArtistModal}
+                    className="bg-amber-800 text-white hover:bg-amber-900"
+                  >
+                    <Plus className="size-4" />
+                    Nuevo Intérprete
+                  </Button>
+                }
+              />
 
-                  {filteredArtists.length === 0 && (
-                    <div className="rounded-xl border border-dashed bg-stone-50 p-6 text-center text-sm text-stone-600">
-                      <p>
-                        No se encontraron intérpretes que coincidan con{" "}
-                        <strong className="text-stone-900">«{searchArtists.trim()}»</strong>.
-                      </p>
-                      {searchArtists.trim().length > 0 && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => setSearchArtists("")}
-                          className="mt-3"
-                        >
-                          Limpiar búsqueda
-                        </Button>
-                      )}
-                    </div>
+              {filteredArtists.length === 0 && (
+                <div className="rounded-xl border border-dashed bg-stone-50 p-6 text-center text-sm text-stone-600">
+                  <p>
+                    No se encontraron intérpretes que coincidan con{" "}
+                    <strong className="text-stone-900">«{searchArtists.trim()}»</strong>.
+                  </p>
+                  {searchArtists.trim().length > 0 && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setSearchArtists("")}
+                      className="mt-3"
+                    >
+                      Limpiar búsqueda
+                    </Button>
                   )}
+                </div>
+              )}
+
+              <div className="space-y-3">
 
                   {filteredArtists.map((artist) => {
                     const rep = snapshot.representatives.find((r) => r.id === artist.representativeId)
@@ -1425,20 +1445,23 @@ export function PromocionClient({
                           </div>
                         </div>
 
-                        <div
-                          className="mt-2.5 text-sm text-stone-700 prose prose-sm max-w-none break-words whitespace-pre-wrap"
-                          dangerouslySetInnerHTML={{
-                            __html: artist.biography || "<i>Sin biografía artística detallada.</i>",
-                          }}
-                        />
-
-                        <div className="mt-3 rounded-lg bg-stone-50 p-2.5 text-xs text-stone-700">
-                          <span className="font-semibold">
+                        <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-stone-50 px-3 py-2 text-xs text-stone-700">
+                          <span>
                             <Guitar className="mr-1 inline size-3.5 text-amber-700" />
-                            Guitarrista titular:
-                          </span>{" "}
-                          {artist.leadGuitarist || "A definir"} ·{" "}
-                          <span className="font-semibold">Formación:</span> {artist.groupFormation}
+                            <strong>Guitarrista:</strong> {artist.leadGuitarist || "A definir"}
+                          </span>
+                          <span>·</span>
+                          <span>
+                            <strong>Formación:</strong> {artist.groupFormation}
+                          </span>
+                          {Array.isArray(artist.styles) && artist.styles.length > 0 && (
+                            <>
+                              <span>·</span>
+                              <span>
+                                <strong>Palos:</strong> {artist.styles.join(", ")}
+                              </span>
+                            </>
+                          )}
                         </div>
 
                         {/* Desplegable Master / Detail: Material Multimedia para Web */}
@@ -1458,7 +1481,7 @@ export function PromocionClient({
                                 className="h-7 text-xs bg-sky-800 hover:bg-sky-900 text-white"
                                 onClick={() => {
                                   resetDetailForm(artist.id)
-                                  setFeedback(`Añadiendo nuevo detalle multimedia para «${artist.artisticName}». Rellena el formulario de la derecha.`)
+                                  setIsDetailModalOpen(true)
                                 }}
                               >
                                 <Plus className="size-3 mr-1" />
@@ -1625,26 +1648,41 @@ export function PromocionClient({
                               <p className="text-xs font-bold text-amber-950">
                                 Pack de 9 Vídeos (.mp4), Flyers, Portadas y YouTube de {artist.artisticName}
                               </p>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-7 text-xs bg-white"
-                                disabled={!canManage || isPending}
-                                onClick={() => {
-                                  startTransition(async () => {
-                                    const res = await generateFullMediaPackServerAction({
-                                      artistId: artist.id,
-                                      subjectName: artist.artisticName,
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <Button
+                                  size="sm"
+                                  className="h-7 text-xs bg-amber-800 hover:bg-amber-900 text-white"
+                                  disabled={!canManage}
+                                  onClick={() => {
+                                    resetMediaForm()
+                                    setSelectedArtistIdForMedia(artist.id)
+                                    setIsMediaModalOpen(true)
+                                  }}
+                                >
+                                  <Plus className="size-3 mr-1" />
+                                  Añadir Pieza
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 text-xs bg-white"
+                                  disabled={!canManage || isPending}
+                                  onClick={() => {
+                                    startTransition(async () => {
+                                      const res = await generateFullMediaPackServerAction({
+                                        artistId: artist.id,
+                                        subjectName: artist.artisticName,
+                                      })
+                                      setFeedback(
+                                        `Generadas ${res.countCreated} piezas para ${artist.artisticName}.`,
+                                      )
+                                      router.refresh()
                                     })
-                                    setFeedback(
-                                      `Generadas ${res.countCreated} piezas para ${artist.artisticName}.`,
-                                    )
-                                    router.refresh()
-                                  })
-                                }}
-                              >
-                                Regenerar Pack 12 Piezas
-                              </Button>
+                                  }}
+                                >
+                                  Regenerar Pack 12 Piezas
+                                </Button>
+                              </div>
                             </div>
 
                             <div className="grid gap-2 sm:grid-cols-2">
@@ -1770,19 +1808,24 @@ export function PromocionClient({
                   })}
                 </div>
 
-                {/* Formularios de Alta / Modificación de Intérprete y de Pieza Multimedia */}
-                <div className="space-y-6 lg:col-span-5">
-                  <div className="rounded-xl border bg-white p-5 shadow-xs space-y-3">
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-base font-bold text-stone-900">
-                        {editingArtistId ? "Modificar Intérprete" : "Alta de Nuevo Intérprete"}
-                      </h3>
-                      {editingArtistId && (
-                        <Button size="sm" variant="ghost" onClick={resetArtistForm}>
-                          <X className="mr-1 size-3.5" /> Cancelar edición
-                        </Button>
-                      )}
-                    </div>
+              {/* Modal de Alta / Modificación de Intérprete */}
+              <Dialog
+                open={isArtistModalOpen}
+                onOpenChange={(open) => {
+                  if (!open) resetArtistForm()
+                  else setIsArtistModalOpen(true)
+                }}
+              >
+                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+                  <DialogHeader>
+                    <DialogTitle>
+                      {editingArtistId ? "Modificar Intérprete" : "Alta de Nuevo Intérprete"}
+                    </DialogTitle>
+                    <DialogDescription>
+                      Completa los datos del intérprete. Al guardar se actualizará el catálogo de Promoción Artística.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="space-y-3">
 
                     <div className="grid gap-2.5 sm:grid-cols-2">
                       <div className="sm:col-span-2">
@@ -2087,80 +2130,90 @@ export function PromocionClient({
                       </div>
                     </div>
 
-                    <Button
-                      disabled={!canManage || isPending || !artisticName.trim()}
-                      className="w-full bg-amber-800 hover:bg-amber-900"
-                      onClick={() => {
-                        startTransition(async () => {
-                          const payload = {
-                            id: editingArtistId ?? undefined,
-                            artisticName,
-                            legalName: legalName || null,
-                            discipline,
-                            biography:
-                              artistBio ||
-                              `${artisticName}, especialista en ${stylesText}, con cuadro propio.`,
-                            styles: stylesText
-                              .split(",")
-                              .map((s) => s.trim())
-                              .filter(Boolean),
-                            bringsGroup,
-                            groupFormation,
-                            leadGuitarist,
-                            alternateGuitarists: altGuitarists
-                              .split(",")
-                              .map((s) => s.trim())
-                              .filter(Boolean),
-                            baseCacheEur: Number(baseCacheEur) || 2000,
-                            minCacheEur: Number(minCacheEur) || 1400,
-                            city: artistCity,
-                            email: artistEmail || null,
-                            phone: artistPhone || null,
-                            websiteUrl: artistWeb || null,
-                            instagramUrl: artistInstagramUrl || null,
-                            facebookUrl: artistFacebookUrl || null,
-                            telegramUrl: artistTelegramUrl || null,
-                            tiktokUrl: artistTiktokUrl || null,
-                            imagenprincipal: artistImagenPrincipal || null,
-                            mimeType: artistMimeType || ".jpg",
-                            patreal: artistPatReal || null,
-                            representativeId: artistRepId || null,
-                            generateStandardMediaPack: !editingArtistId,
-                          }
-                          if (editingArtistId) {
-                            await updateArtistAction(payload)
-                            setFeedback(`Intérprete «${artisticName}» actualizado correctamente.`)
-                          } else {
-                            await createArtistAction(payload)
-                            setFeedback(
-                              `Intérprete «${artisticName}» dado de alta con su pack de vídeos.`,
-                            )
-                          }
-                          resetArtistForm()
-                          router.refresh()
-                        })
-                      }}
-                    >
-                      {editingArtistId
-                        ? "Guardar Cambios del Intérprete"
-                        : "Dar de Alta Intérprete + Pack 9 Vídeos"}
-                    </Button>
+                    <DialogFooter className="pt-2">
+                      <Button type="button" variant="outline" onClick={resetArtistForm}>
+                        Cancelar
+                      </Button>
+                      <Button
+                        disabled={!canManage || isPending || !artisticName.trim()}
+                        className="bg-amber-800 hover:bg-amber-900 text-white"
+                        onClick={() => {
+                          startTransition(async () => {
+                            const payload = {
+                              id: editingArtistId ?? undefined,
+                              artisticName,
+                              legalName: legalName || null,
+                              discipline,
+                              biography:
+                                artistBio ||
+                                `${artisticName}, especialista en ${stylesText}, con cuadro propio.`,
+                              styles: stylesText
+                                .split(",")
+                                .map((s) => s.trim())
+                                .filter(Boolean),
+                              bringsGroup,
+                              groupFormation,
+                              leadGuitarist,
+                              alternateGuitarists: altGuitarists
+                                .split(",")
+                                .map((s) => s.trim())
+                                .filter(Boolean),
+                              baseCacheEur: Number(baseCacheEur) || 2000,
+                              minCacheEur: Number(minCacheEur) || 1400,
+                              city: artistCity,
+                              email: artistEmail || null,
+                              phone: artistPhone || null,
+                              websiteUrl: artistWeb || null,
+                              instagramUrl: artistInstagramUrl || null,
+                              facebookUrl: artistFacebookUrl || null,
+                              telegramUrl: artistTelegramUrl || null,
+                              tiktokUrl: artistTiktokUrl || null,
+                              imagenprincipal: artistImagenPrincipal || null,
+                              mimeType: artistMimeType || ".jpg",
+                              patreal: artistPatReal || null,
+                              representativeId: artistRepId || null,
+                              generateStandardMediaPack: !editingArtistId,
+                            }
+                            if (editingArtistId) {
+                              await updateArtistAction(payload)
+                              setFeedback(`Intérprete «${artisticName}» actualizado correctamente.`)
+                            } else {
+                              await createArtistAction(payload)
+                              setFeedback(
+                                `Intérprete «${artisticName}» dado de alta con su pack de vídeos.`,
+                              )
+                            }
+                            resetArtistForm()
+                            router.refresh()
+                          })
+                        }}
+                      >
+                        {editingArtistId
+                          ? "Guardar Cambios del Intérprete"
+                          : "Dar de Alta Intérprete + Pack 9 Vídeos"}
+                      </Button>
+                    </DialogFooter>
                   </div>
+                </DialogContent>
+              </Dialog>
 
-                  {/* Formulario de Alta / Modificación de Pieza Multimedia / Pack de Vídeos */}
-                  <div className="rounded-xl border bg-white p-5 shadow-xs space-y-3">
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-base font-bold text-stone-900">
-                        {editingMediaId
-                          ? "Modificar Pieza Multimedia / Vídeo"
-                          : "Añadir Pieza al Pack de Vídeos / YouTube"}
-                      </h3>
-                      {editingMediaId && (
-                        <Button size="sm" variant="ghost" onClick={resetMediaForm}>
-                          <X className="mr-1 size-3.5" /> Cancelar
-                        </Button>
-                      )}
-                    </div>
+              {/* Modal de Alta / Modificación de Pieza Multimedia / Pack de Vídeos */}
+              <Dialog
+                open={isMediaModalOpen}
+                onOpenChange={(open) => {
+                  if (!open) resetMediaForm()
+                  else setIsMediaModalOpen(true)
+                }}
+              >
+                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+                  <DialogHeader>
+                    <DialogTitle>
+                      {editingMediaId
+                        ? "Modificar Pieza Multimedia / Vídeo"
+                        : "Añadir Pieza al Pack de Vídeos / YouTube"}
+                    </DialogTitle>
+                  </DialogHeader>
+                  <div className="space-y-3">
 
                     <div className="grid gap-2.5">
                       <div>
@@ -2257,67 +2310,74 @@ export function PromocionClient({
                       </div>
                     </div>
 
-                    <Button
-                      disabled={!canManage || isPending || !customTitle.trim() || !pieceUrl.trim()}
-                      className="w-full"
-                      onClick={() => {
-                        startTransition(async () => {
-                          const meta =
-                            FLAMENCO_MEDIA_PIECES.find((p) => p.code === pieceCode) ??
-                            FLAMENCO_MEDIA_PIECES[0]
-                          const payload = {
-                            id: editingMediaId ?? undefined,
-                            artistId: selectedArtistIdForMedia || null,
-                            concertId: selectedConcertIdForMedia || null,
-                            pieceCode,
-                            customPieceLabel:
-                              pieceCode === "custom_otro" ? customPieceLabel : null,
-                            sourcePlatform,
-                            title: customTitle,
-                            formatLabel: meta.formatLabel,
-                            durationSeconds: meta.durationSeconds,
-                            maxSizeMb: meta.maxSizeMb,
-                            dimensions: meta.dimensions,
-                            recommendedUse: customUse || meta.recommendedUse,
-                            fileUrl: pieceUrl,
-                            releasePhase: meta.releasePhase,
-                          }
-                          if (editingMediaId) {
-                            await updateMediaAssetAction(payload)
-                            setFeedback(`Pieza «${customTitle}» modificada.`)
-                          } else {
-                            await createMediaAssetAction(payload)
-                            setFeedback(`Pieza «${customTitle}» añadida al pack multimedia.`)
-                          }
-                          resetMediaForm()
-                          router.refresh()
-                        })
-                      }}
-                    >
-                      {editingMediaId ? "Guardar Cambios de Pieza" : "Añadir Pieza Multimedia"}
-                    </Button>
+                    <DialogFooter className="pt-2">
+                      <Button type="button" variant="outline" onClick={resetMediaForm}>
+                        Cancelar
+                      </Button>
+                      <Button
+                        disabled={!canManage || isPending || !customTitle.trim() || !pieceUrl.trim()}
+                        onClick={() => {
+                          startTransition(async () => {
+                            const meta =
+                              FLAMENCO_MEDIA_PIECES.find((p) => p.code === pieceCode) ??
+                              FLAMENCO_MEDIA_PIECES[0]
+                            const payload = {
+                              id: editingMediaId ?? undefined,
+                              artistId: selectedArtistIdForMedia || null,
+                              concertId: selectedConcertIdForMedia || null,
+                              pieceCode,
+                              customPieceLabel:
+                                pieceCode === "custom_otro" ? customPieceLabel : null,
+                              sourcePlatform,
+                              title: customTitle,
+                              formatLabel: meta.formatLabel,
+                              durationSeconds: meta.durationSeconds,
+                              maxSizeMb: meta.maxSizeMb,
+                              dimensions: meta.dimensions,
+                              recommendedUse: customUse || meta.recommendedUse,
+                              fileUrl: pieceUrl,
+                              releasePhase: meta.releasePhase,
+                            }
+                            if (editingMediaId) {
+                              await updateMediaAssetAction(payload)
+                              setFeedback(`Pieza «${customTitle}» modificada.`)
+                            } else {
+                              await createMediaAssetAction(payload)
+                              setFeedback(`Pieza «${customTitle}» añadida al pack multimedia.`)
+                            }
+                            resetMediaForm()
+                            router.refresh()
+                          })
+                        }}
+                      >
+                        {editingMediaId ? "Guardar Cambios de Pieza" : "Añadir Pieza Multimedia"}
+                      </Button>
+                    </DialogFooter>
                   </div>
+                </DialogContent>
+              </Dialog>
 
-                  {/* Formulario Master / Detail: Material Multimedia para Web */}
-                  <div className="rounded-xl border border-sky-200 bg-white p-5 shadow-xs space-y-3.5">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <h3 className="text-base font-bold text-sky-950 flex items-center gap-1.5">
-                          <Layers className="size-4 text-sky-700" />
-                          {editingDetailId
-                            ? "Modificar Detalle Multimedia Web"
-                            : "Añadir Material Web Detalle (Master / Detail)"}
-                        </h3>
-                        <p className="text-[11px] text-stone-500">
-                          Recursos para la web ({landingUrl}) para que los clientes valoren contratar al intérprete
-                        </p>
-                      </div>
-                      {editingDetailId && (
-                        <Button size="sm" variant="ghost" onClick={() => resetDetailForm(detailArtistId)}>
-                          <X className="mr-1 size-3.5" /> Cancelar
-                        </Button>
-                      )}
-                    </div>
+              {/* Modal Master / Detail: Material Multimedia para Web */}
+              <Dialog
+                open={isDetailModalOpen}
+                onOpenChange={(open) => {
+                  if (!open) resetDetailForm(detailArtistId)
+                  else setIsDetailModalOpen(true)
+                }}
+              >
+                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+                  <DialogHeader>
+                    <DialogTitle className="flex items-center gap-1.5 text-sky-950">
+                      <Layers className="size-4 text-sky-700" />
+                      {editingDetailId
+                        ? "Modificar Detalle Multimedia Web"
+                        : "Añadir Material Web Detalle (Master / Detail)"}
+                    </DialogTitle>
+                    <DialogDescription>
+                      Recursos para la web ({landingUrl}) para que los clientes valoren contratar al intérprete.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="space-y-3.5">
 
                     <div className="grid gap-2.5">
                       <div>
@@ -2485,40 +2545,45 @@ export function PromocionClient({
                         </label>
                       </div>
 
-                      <Button
-                        disabled={!canManage || isPending || !detailPath.trim() || !detailArtistId}
-                        className="w-full bg-sky-800 hover:bg-sky-900 text-white mt-1"
-                        onClick={() => {
-                          startTransition(async () => {
-                            const payload = {
-                              id: editingDetailId ?? undefined,
-                              artistId: detailArtistId,
-                              path: detailPath.trim(),
-                              tipoMime: detailTipoMime,
-                              pertenecePack: detailPertenecePack,
-                              textoMostrar: detailTextoMostrar.trim() || detailPath.trim(),
-                              tooltip: detailTooltip.trim(),
-                              visibleWeb: detailVisibleWeb,
-                              orden: Number(detailOrden) || 0,
-                            }
-                            if (editingDetailId) {
-                              await updateArtistWebMediaDetailAction(payload)
-                              setFeedback(`Detalle multimedia «${payload.textoMostrar}» actualizado.`)
-                            } else {
-                              await createArtistWebMediaDetailAction(payload)
-                              setFeedback(`Detalle multimedia «${payload.textoMostrar}» creado con éxito.`)
-                            }
-                            resetDetailForm(detailArtistId)
-                            router.refresh()
-                          })
-                        }}
-                      >
-                        {editingDetailId ? "Guardar Cambios de Detalle" : "Añadir Detalle Multimedia a la Web"}
-                      </Button>
+                      <DialogFooter className="pt-2">
+                        <Button type="button" variant="outline" onClick={() => resetDetailForm(detailArtistId)}>
+                          Cancelar
+                        </Button>
+                        <Button
+                          disabled={!canManage || isPending || !detailPath.trim() || !detailArtistId}
+                          className="bg-sky-800 hover:bg-sky-900 text-white"
+                          onClick={() => {
+                            startTransition(async () => {
+                              const payload = {
+                                id: editingDetailId ?? undefined,
+                                artistId: detailArtistId,
+                                path: detailPath.trim(),
+                                tipoMime: detailTipoMime,
+                                pertenecePack: detailPertenecePack,
+                                textoMostrar: detailTextoMostrar.trim() || detailPath.trim(),
+                                tooltip: detailTooltip.trim(),
+                                visibleWeb: detailVisibleWeb,
+                                orden: Number(detailOrden) || 0,
+                              }
+                              if (editingDetailId) {
+                                await updateArtistWebMediaDetailAction(payload)
+                                setFeedback(`Detalle multimedia «${payload.textoMostrar}» actualizado.`)
+                              } else {
+                                await createArtistWebMediaDetailAction(payload)
+                                setFeedback(`Detalle multimedia «${payload.textoMostrar}» creado con éxito.`)
+                              }
+                              resetDetailForm(detailArtistId)
+                              router.refresh()
+                            })
+                          }}
+                        >
+                          {editingDetailId ? "Guardar Cambios de Detalle" : "Añadir Detalle Multimedia a la Web"}
+                        </Button>
+                      </DialogFooter>
                     </div>
                   </div>
-                </div>
-              </div>
+                </DialogContent>
+              </Dialog>
             </div>
           )}
 
