@@ -153,6 +153,7 @@ export function PromocionClient({
   const [searchVenues, setSearchVenues] = useState("")
   const [searchCatalogServices, setSearchCatalogServices] = useState("")
   const [searchConcerts, setSearchConcerts] = useState("")
+  const [appliedConcertsSearch, setAppliedConcertsSearch] = useState<string | null>(null)
   const [searchDigitalServices, setSearchDigitalServices] = useState("")
 
   // ─── a) Opción Correo (Hostinger + Evaluador IA de Reservas por Email) ───
@@ -209,6 +210,8 @@ export function PromocionClient({
   const [isMediaModalOpen, setIsMediaModalOpen] = useState(false)
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false)
   const [isMonthFeatureModalOpen, setIsMonthFeatureModalOpen] = useState(false)
+  const [isConcertModalOpen, setIsConcertModalOpen] = useState(false)
+  const [isProvisionalModalOpen, setIsProvisionalModalOpen] = useState(false)
 
   // ─── Master/Detail: Artista del Mes (año, mes, urllandingartistames) ───
   const [editingMonthFeatureId, setEditingMonthFeatureId] = useState<string | null>(null)
@@ -470,10 +473,11 @@ export function PromocionClient({
   }, [snapshot.catalogServices, snapshot.artists, searchCatalogServices])
 
   const filteredConcerts = useMemo(() => {
+    if (appliedConcertsSearch === null) return []
     return snapshot.concerts.filter((c) => {
       const artist = snapshot.artists.find((a) => a.id === c.artistId)
       const venue = snapshot.venues.find((v) => v.id === c.venueId)
-      return matchesSearchQuery(searchConcerts, [
+      return matchesSearchQuery(appliedConcertsSearch, [
         c.title,
         c.eventKind,
         EVENT_KIND_LABELS[c.eventKind as EventKind],
@@ -484,7 +488,16 @@ export function PromocionClient({
         venue?.city,
       ])
     })
-  }, [snapshot.concerts, snapshot.artists, snapshot.venues, searchConcerts])
+  }, [snapshot.concerts, snapshot.artists, snapshot.venues, appliedConcertsSearch])
+
+  function handleSearchConcerts(query: string) {
+    setAppliedConcertsSearch(query)
+  }
+
+  function handleClearConcerts() {
+    setSearchConcerts("")
+    setAppliedConcertsSearch(null)
+  }
 
   const filteredDigitalServices = useMemo(() => {
     return snapshot.digitalServices.filter((ds) => {
@@ -752,6 +765,7 @@ export function PromocionClient({
         | "cancelado") || "propuesta",
     )
     setConcertNotes(c.notes ?? "")
+    setIsConcertModalOpen(true)
     setFeedback(`Editando evento/concierto «${c.title}».`)
   }
 
@@ -759,6 +773,12 @@ export function PromocionClient({
     setEditingConcertId(null)
     setConcertTitle("")
     setConcertNotes("")
+    setIsConcertModalOpen(false)
+  }
+
+  function openNewConcertModal() {
+    resetConcertForm()
+    setIsConcertModalOpen(true)
   }
 
   function loadDigitalServiceForEdit(ds: Snapshot["digitalServices"][number]) {
@@ -4180,14 +4200,70 @@ export function PromocionClient({
           SECCIÓN c) CONCIERTOS, EVENTOS Y RESERVAS PROVISIONALES (Búsqueda + ABM + Quórum + Aviso + Contratos)
       ═══════════════════════════════════════════════════════════════════════════════════════════════════════════ */}
       {mainSection === "c_conciertos" && (
-        <div className="grid gap-6 lg:grid-cols-12">
-          <div className="space-y-4 lg:col-span-7">
-            <SearchToolbar
-              value={searchConcerts}
-              onChange={setSearchConcerts}
-              placeholder="Buscar concierto, viaje flamenco, conferencia, intérprete o sala..."
-              countLabel={`${filteredConcerts.length} eventos`}
-            />
+        <div className="space-y-4">
+          <SearchToolbar
+            value={searchConcerts}
+            onChange={setSearchConcerts}
+            onSearch={handleSearchConcerts}
+            onClear={handleClearConcerts}
+            canClear={searchConcerts.length > 0 || appliedConcertsSearch !== null}
+            placeholder="Buscar concierto, viaje flamenco, conferencia, intérprete o sala..."
+            countLabel={
+              appliedConcertsSearch === null
+                ? `0 de ${snapshot.concerts.length} eventos`
+                : `${filteredConcerts.length} de ${snapshot.concerts.length} eventos`
+            }
+            actionSlot={
+              <>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={!canManage}
+                  onClick={() => setIsProvisionalModalOpen(true)}
+                >
+                  <Plus className="size-4" />
+                  Reserva Provisional
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={!canManage}
+                  onClick={openNewConcertModal}
+                  className="bg-amber-800 text-white hover:bg-amber-900"
+                >
+                  <Plus className="size-4" />
+                  Nuevo Evento
+                </Button>
+              </>
+            }
+          />
+
+          {appliedConcertsSearch === null ? (
+            <div className="rounded-xl border border-dashed bg-stone-50 p-6 text-center text-sm text-stone-600">
+              Escribe un texto (por ejemplo título, tipo de evento, intérprete o sala) y pulsa{" "}
+              <strong className="text-stone-900">Buscar</strong> para desplegar los resultados, o pulsa{" "}
+              <strong className="text-stone-900">Buscar</strong> con el campo vacío para ver todos los eventos.
+            </div>
+          ) : filteredConcerts.length === 0 ? (
+            <div className="rounded-xl border border-dashed bg-stone-50 p-6 text-center text-sm text-stone-600">
+              <p>
+                No se encontraron eventos que coincidan con{" "}
+                <strong className="text-stone-900">«{appliedConcertsSearch.trim()}»</strong>.
+              </p>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handleClearConcerts}
+                className="mt-3"
+              >
+                Limpiar búsqueda
+              </Button>
+            </div>
+          ) : null}
+
+          <div className="space-y-3">
 
             {filteredConcerts.map((c) => {
               const artist = snapshot.artists.find((a) => a.id === c.artistId)
@@ -4386,21 +4462,26 @@ export function PromocionClient({
             })}
           </div>
 
-          {/* Formulario Alta/Modificación de Evento + Reserva Provisional + Contrato */}
-          <div className="space-y-6 lg:col-span-5">
-            <div className="rounded-xl border bg-white p-5 shadow-xs space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-base font-bold text-stone-900">
+          {/* Modal Alta/Modificación de Evento */}
+          <Dialog
+            open={isConcertModalOpen}
+            onOpenChange={(open) => {
+              if (!open) resetConcertForm()
+              else setIsConcertModalOpen(true)
+            }}
+          >
+            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+              <DialogHeader>
+                <DialogTitle>
                   {editingConcertId
                     ? "Modificar Concierto o Evento"
                     : "Alta de Concierto / Evento (Se sincroniza en Agenda)"}
-                </h3>
-                {editingConcertId && (
-                  <Button size="sm" variant="ghost" onClick={resetConcertForm}>
-                    <X className="mr-1 size-3.5" /> Cancelar
-                  </Button>
-                )}
-              </div>
+                </DialogTitle>
+                <DialogDescription>
+                  Completa los datos del evento o concierto. Al guardar se sincronizará con la Agenda y Landing.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-3">
 
               <div className="grid gap-2.5 sm:grid-cols-2">
                 <div>
@@ -4577,6 +4658,9 @@ export function PromocionClient({
                       setFeedback(
                         `Evento «${concertTitle}» creado y añadido automáticamente a la Agenda y Landing.`,
                       )
+                      if (appliedConcertsSearch === null) {
+                        setAppliedConcertsSearch("")
+                      }
                     }
                     resetConcertForm()
                     router.refresh()
@@ -4587,13 +4671,25 @@ export function PromocionClient({
                   ? "Guardar Cambios del Evento"
                   : "Crear Evento y Sincronizar con Agenda"}
               </Button>
-            </div>
+                <DialogFooter className="pt-2">
+                  <Button type="button" variant="outline" onClick={resetConcertForm}>
+                    Cancelar
+                  </Button>
+                </DialogFooter>
+              </div>
+            </DialogContent>
+          </Dialog>
 
-            {/* Registrar Reserva Provisional Manual */}
-            <div className="rounded-xl border bg-white p-5 shadow-xs space-y-2.5">
-              <h3 className="text-sm font-bold text-stone-900">
-                Registrar Reserva Provisional de Asistente
-              </h3>
+          {/* Modal Registrar Reserva Provisional Manual */}
+          <Dialog open={isProvisionalModalOpen} onOpenChange={setIsProvisionalModalOpen}>
+            <DialogContent className="sm:max-w-md">
+              <DialogHeader>
+                <DialogTitle>Registrar Reserva Provisional de Asistente</DialogTitle>
+                <DialogDescription>
+                  Añade manualmente una reserva provisional a un concierto o evento.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-2.5">
               <select
                 className="w-full rounded-md border px-3 py-2 text-sm"
                 value={provConcertId}
@@ -4638,6 +4734,7 @@ export function PromocionClient({
                       notes: null,
                     })
                     setProvAttendeeName("")
+                    setIsProvisionalModalOpen(false)
                     setFeedback("Reserva provisional registrada.")
                     router.refresh()
                   })
@@ -4645,8 +4742,18 @@ export function PromocionClient({
               >
                 Guardar Reserva Provisional
               </Button>
-            </div>
-          </div>
+                <DialogFooter className="pt-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setIsProvisionalModalOpen(false)}
+                  >
+                    Cancelar
+                  </Button>
+                </DialogFooter>
+              </div>
+            </DialogContent>
+          </Dialog>
         </div>
       )}
 
