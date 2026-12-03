@@ -388,9 +388,7 @@ export function PromocionClient({
         a.discipline,
         ARTIST_DISCIPLINE_LABELS[a.discipline as ArtistDiscipline],
         a.city,
-        a.leadGuitarist,
         a.styles,
-        a.groupFormation,
         a.email,
         a.phone,
         rep?.fullName,
@@ -1232,7 +1230,7 @@ export function PromocionClient({
                 onSearch={handleSearchArtists}
                 onClear={handleClearArtists}
                 canClear={searchArtists.length > 0 || appliedArtistSearch !== null}
-                placeholder="Buscar intérprete por nombre, palo, guitarrista o ciudad..."
+                placeholder="Buscar intérprete por nombre, disciplina, palo o ciudad..."
                 countLabel={
                   appliedArtistSearch === null
                     ? `0 de ${snapshot.artists.length} intérpretes`
@@ -1254,7 +1252,7 @@ export function PromocionClient({
 
               {appliedArtistSearch === null ? (
                 <div className="rounded-xl border border-dashed bg-stone-50 p-6 text-center text-sm text-stone-600">
-                  Escribe un texto (por ejemplo nombre, ciudad, palo o guitarrista) y pulsa{" "}
+                  Escribe un texto (por ejemplo nombre, disciplina, palo o ciudad) y pulsa{" "}
                   <strong className="text-stone-900">Buscar</strong> para desplegar los resultados, o pulsa{" "}
                   <strong className="text-stone-900">Buscar</strong> con el campo vacío para ver todos los intérpretes.
                 </div>
