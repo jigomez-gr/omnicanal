@@ -188,6 +188,7 @@ export function PromocionClient({
   const [artistEmail, setArtistEmail] = useState("")
   const [artistPhone, setArtistPhone] = useState("")
   const [artistWeb, setArtistWeb] = useState("")
+  const [artistLandingSoniqueteCom, setArtistLandingSoniqueteCom] = useState("")
   const [artistInstagramUrl, setArtistInstagramUrl] = useState("")
   const [artistFacebookUrl, setArtistFacebookUrl] = useState("")
   const [artistTelegramUrl, setArtistTelegramUrl] = useState("")
@@ -498,6 +499,7 @@ export function PromocionClient({
     setArtistEmail(a.email ?? "")
     setArtistPhone(a.phone ?? "")
     setArtistWeb(a.websiteUrl ?? "")
+    setArtistLandingSoniqueteCom(a.landingsoniquetecom ?? "")
     setArtistInstagramUrl(a.instagramUrl ?? a.instagramHandle ?? "")
     setArtistFacebookUrl(a.facebookUrl ?? "")
     setArtistTelegramUrl(a.telegramUrl ?? "")
@@ -519,6 +521,7 @@ export function PromocionClient({
     setArtistEmail("")
     setArtistPhone("")
     setArtistWeb("")
+    setArtistLandingSoniqueteCom("")
     setArtistInstagramUrl("")
     setArtistFacebookUrl("")
     setArtistTelegramUrl("")
@@ -1348,6 +1351,16 @@ export function PromocionClient({
                                     <Globe className="size-3" /> Web
                                   </a>
                                 )}
+                                {artist.landingsoniquetecom && (
+                                  <a
+                                    href={artist.landingsoniquetecom}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1 rounded bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 hover:bg-amber-100"
+                                  >
+                                    <ExternalLink className="size-3" /> Landing Soniquete
+                                  </a>
+                                )}
                                 {(artist.instagramUrl || artist.instagramHandle) && (
                                   <a
                                     href={artist.instagramUrl || `https://instagram.com/${artist.instagramHandle?.replace("@", "")}`}
@@ -2082,6 +2095,16 @@ export function PromocionClient({
                               className="h-8 text-xs bg-white"
                             />
                           </div>
+                          <div className="sm:col-span-2">
+                            <Label className="text-xs">Landing Soniquete.com (landingsoniquetecom)</Label>
+                            <Input
+                              value={artistLandingSoniqueteCom}
+                              onChange={(e) => setArtistLandingSoniqueteCom(e.target.value)}
+                              maxLength={512}
+                              placeholder="https://soniqueteflamenco.com/..."
+                              className="h-8 text-xs bg-white"
+                            />
+                          </div>
                           <div>
                             <Label className="text-xs">Instagram (URL o usuario)</Label>
                             <Input
@@ -2188,6 +2211,7 @@ export function PromocionClient({
                               email: artistEmail || null,
                               phone: artistPhone || null,
                               websiteUrl: artistWeb || null,
+                              landingsoniquetecom: artistLandingSoniqueteCom || null,
                               instagramUrl: artistInstagramUrl || null,
                               facebookUrl: artistFacebookUrl || null,
                               telegramUrl: artistTelegramUrl || null,

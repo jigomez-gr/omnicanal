@@ -1,7 +1,7 @@
 // Flamenco Artists Promotion Agency («Soniquete con Arte»), Multimedia Pack (9 .mp4 outputs + covers/thumbnails/flyers),
 // Concert Offer Simulator, Web Lead Scraper (Venues & Artists), Artist Digital Services, Cal.com Online Bookings,
 // Stripe & Bizum Payments, and VAPI + Zadarma Voice & SMS ([FLA-*], [CAL-*], [PAG-*], [VAP-*]).
-import { index, integer, pgTable, text } from "drizzle-orm/pg-core"
+import { index, integer, pgTable, text, varchar } from "drizzle-orm/pg-core"
 import { campaigns } from "./campaigns"
 import { bool, EMPTY_JSON_ARRAY, id, json, timestamp, timestamps } from "./columns"
 import { contacts } from "./contacts"
@@ -25,6 +25,7 @@ export const artists = pgTable(
     phone: text("phone"),
     email: text("email"),
     websiteUrl: text("website_url"),
+    landingsoniquetecom: varchar("landingsoniquetecom", { length: 512 }),
     instagramHandle: text("instagram_handle"),
     instagramUrl: text("instagram_url"),
     facebookUrl: text("facebook_url"),

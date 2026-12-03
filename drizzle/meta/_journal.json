@@ -120,6 +120,13 @@
       "when": 1794990000000,
       "tag": "0016_services_full_salvadora_customization",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796338560000,
+      "tag": "0017_artists_landingsoniquetecom",
+      "breakpoints": true
     }
   ]
 }
