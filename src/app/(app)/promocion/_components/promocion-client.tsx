@@ -161,6 +161,7 @@ export function PromocionClient({
   const [searchVenues, setSearchVenues] = useState("")
   const [appliedVenuesSearch, setAppliedVenuesSearch] = useState<string | null>(null)
   const [searchCatalogServices, setSearchCatalogServices] = useState("")
+  const [appliedCatalogServicesSearch, setAppliedCatalogServicesSearch] = useState<string | null>(null)
   const [searchConcerts, setSearchConcerts] = useState("")
   const [appliedConcertsSearch, setAppliedConcertsSearch] = useState<string | null>(null)
   const [searchDigitalServices, setSearchDigitalServices] = useState("")
@@ -227,6 +228,7 @@ export function PromocionClient({
   const [isProvisionalModalOpen, setIsProvisionalModalOpen] = useState(false)
   const [isRepModalOpen, setIsRepModalOpen] = useState(false)
   const [isVenueModalOpen, setIsVenueModalOpen] = useState(false)
+  const [isCatalogServiceModalOpen, setIsCatalogServiceModalOpen] = useState(false)
   const [expandedRepIdForArtists, setExpandedRepIdForArtists] = useState<string | null>(null)
 
   // ─── Master/Detail: Artista del Mes (año, mes, urllandingartistames) ───
@@ -548,9 +550,10 @@ export function PromocionClient({
   }
 
   const filteredCatalogServices = useMemo(() => {
+    if (appliedCatalogServicesSearch === null) return []
     return snapshot.catalogServices.filter((s) => {
       const artist = snapshot.artists.find((a) => a.id === s.artistId)
-      return matchesSearchQuery(searchCatalogServices, [
+      return matchesSearchQuery(appliedCatalogServicesSearch, [
         s.name,
         s.category,
         s.description,
@@ -558,7 +561,16 @@ export function PromocionClient({
         artist?.artisticName,
       ])
     })
-  }, [snapshot.catalogServices, snapshot.artists, searchCatalogServices])
+  }, [snapshot.catalogServices, snapshot.artists, appliedCatalogServicesSearch])
+
+  function handleSearchCatalogServices(query: string) {
+    setAppliedCatalogServicesSearch(query)
+  }
+
+  function handleClearCatalogServices() {
+    setSearchCatalogServices("")
+    setAppliedCatalogServicesSearch(null)
+  }
 
   const filteredConcerts = useMemo(() => {
     if (appliedConcertsSearch === null) return []
@@ -919,6 +931,7 @@ export function PromocionClient({
     setSvcMaxPeople(String(s.maxPeople))
     setSvcArtistId(s.artistId ?? "")
     setSvcVenueId(s.venueId ?? "")
+    setIsCatalogServiceModalOpen(true)
     setFeedback(`Editando servicio unificado «${s.name}».`)
   }
 
@@ -928,6 +941,12 @@ export function PromocionClient({
     setSvcDescription("")
     setSvcEventDatesText("")
     setSvcTextoEspecifico("")
+    setIsCatalogServiceModalOpen(false)
+  }
+
+  function openNewCatalogServiceModal() {
+    resetCatalogServiceForm()
+    setIsCatalogServiceModalOpen(true)
   }
 
   function loadConcertForEdit(c: Snapshot["concerts"][number]) {
@@ -4837,20 +4856,64 @@ export function PromocionClient({
             </div>
           )}
 
-          {/* ─── SUB-PESTAÑA b.4: SERVICIOS Y ACTIVIDADES UNIFICADOS (Agenda + Landing + VAPI + WhatsApp) ─── */}
+          {/* ─── SUB-PESTAÑA b.4: SERVICIOS Y ACTIVIDADES UNIFICADOS (Diseño limpio: Buscar, Limpiar, Altas, Edición y Borrado) ─── */}
           {maintSubTab === "servicios_agenda" && (
-            <div className="grid gap-6 lg:grid-cols-12">
-              <div className="space-y-4 lg:col-span-7">
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs text-emerald-950">
-                  <strong>Fuente Única de Verdad (equivalente a crm_salvadora):</strong> Todos los servicios y eventos de esta lista están integrados en la <strong>Agenda (/agenda)</strong> y se publican en tiempo real en <code>/api/widget/services</code> para la Landing, WhatsApp, Telegram, VAPI y Correo.
-                </div>
+            <div className="space-y-4">
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs text-emerald-950">
+                <strong>Fuente Única de Verdad (equivalente a crm_salvadora):</strong> Todos los servicios y eventos de esta lista están integrados en la <strong>Agenda (/agenda)</strong> y se publican en tiempo real en <code>/api/widget/services</code> para la Landing, WhatsApp, Telegram, VAPI y Correo.
+              </div>
 
-                <SearchToolbar
-                  value={searchCatalogServices}
-                  onChange={setSearchCatalogServices}
-                  placeholder="Buscar servicio o actividad por nombre, categoría o fechas..."
-                  countLabel={`${filteredCatalogServices.length} servicios`}
-                />
+              <SearchToolbar
+                value={searchCatalogServices}
+                onChange={setSearchCatalogServices}
+                onSearch={handleSearchCatalogServices}
+                onClear={handleClearCatalogServices}
+                canClear={searchCatalogServices.length > 0 || appliedCatalogServicesSearch !== null}
+                placeholder="Buscar servicio o actividad por nombre, categoría o fechas..."
+                countLabel={
+                  appliedCatalogServicesSearch === null
+                    ? `0 de ${snapshot.catalogServices.length} servicios`
+                    : `${filteredCatalogServices.length} de ${snapshot.catalogServices.length} servicios`
+                }
+                actionSlot={
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={!canManage}
+                    onClick={openNewCatalogServiceModal}
+                    className="bg-amber-800 text-white hover:bg-amber-900"
+                  >
+                    <Plus className="size-4" />
+                    Nuevo Servicio / Actividad
+                  </Button>
+                }
+              />
+
+              {appliedCatalogServicesSearch === null ? (
+                <div className="rounded-xl border border-dashed bg-stone-50 p-6 text-center text-sm text-stone-600">
+                  Escribe un texto (por ejemplo nombre, categoría o fechas) y pulsa{" "}
+                  <strong className="text-stone-900">Buscar</strong> para desplegar los resultados, o pulsa{" "}
+                  <strong className="text-stone-900">Buscar</strong> con el campo vacío para ver todos los servicios y actividades.
+                </div>
+              ) : filteredCatalogServices.length === 0 ? (
+                <div className="rounded-xl border border-dashed bg-stone-50 p-6 text-center text-sm text-stone-600">
+                  <p>
+                    No se encontraron servicios o actividades que coincidan con{" "}
+                    <strong className="text-stone-900">«{appliedCatalogServicesSearch.trim()}»</strong>.
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={handleClearCatalogServices}
+                    className="mt-3"
+                  >
+                    Limpiar búsqueda
+                  </Button>
+                </div>
+              ) : null}
+
+              <div className="space-y-3">
 
                 {filteredCatalogServices.map((svc) => (
                   <div
@@ -4951,19 +5014,26 @@ export function PromocionClient({
                 ))}
               </div>
 
-              <div className="rounded-xl border bg-white p-5 shadow-xs space-y-3 lg:col-span-5">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-base font-bold text-stone-900">
-                    {editingCatalogServiceId
-                      ? "Modificar Servicio / Actividad (Agenda + Landing)"
-                      : "Alta de Servicio / Actividad en Agenda y Landing"}
-                  </h3>
-                  {editingCatalogServiceId && (
-                    <Button size="sm" variant="ghost" onClick={resetCatalogServiceForm}>
-                      <X className="mr-1 size-3.5" /> Cancelar
-                    </Button>
-                  )}
-                </div>
+              {/* Modal Alta / Modificación de Servicio / Actividad en Agenda y Landing */}
+              <Dialog
+                open={isCatalogServiceModalOpen}
+                onOpenChange={(open) => {
+                  if (!open) resetCatalogServiceForm()
+                  else setIsCatalogServiceModalOpen(true)
+                }}
+              >
+                <DialogContent className="w-[calc(100vw-1.5rem)] max-h-[90dvh] overflow-y-auto overflow-x-hidden p-4 sm:w-full sm:max-w-2xl sm:p-6 lg:max-w-4xl xl:max-w-5xl">
+                  <DialogHeader>
+                    <DialogTitle>
+                      {editingCatalogServiceId
+                        ? "Modificar Servicio / Actividad (Agenda + Landing)"
+                        : "Alta de Servicio / Actividad en Agenda y Landing"}
+                    </DialogTitle>
+                    <DialogDescription>
+                      Los cambios se sincronizan con la Agenda (/agenda), la Landing Web y el Agente Único.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="min-w-0 space-y-4">
 
                 <div className="grid gap-2.5 sm:grid-cols-2">
                   <div className="sm:col-span-2">
@@ -5120,6 +5190,9 @@ export function PromocionClient({
                       setFeedback(
                         `Servicio «${svcName}» guardado y sincronizado en Agenda, Landing y Agente Único.`,
                       )
+                      if (appliedCatalogServicesSearch === null) {
+                        setAppliedCatalogServicesSearch("")
+                      }
                       resetCatalogServiceForm()
                       router.refresh()
                     })
@@ -5129,7 +5202,14 @@ export function PromocionClient({
                     ? "Guardar Cambios en Agenda y Landing"
                     : "Crear Servicio en Agenda y Landing"}
                 </Button>
-              </div>
+                    <DialogFooter className="pt-2">
+                      <Button type="button" variant="outline" onClick={resetCatalogServiceForm}>
+                        Cancelar
+                      </Button>
+                    </DialogFooter>
+                  </div>
+                </DialogContent>
+              </Dialog>
             </div>
           )}
 
