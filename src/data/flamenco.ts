@@ -297,16 +297,19 @@ const createArtistMonthFeatureSchema = z.object({
     .trim()
     .min(1, "La URL de landing del artista del mes es obligatoria.")
     .max(1024),
+  textolandingartistames: z.string().trim().max(10_000).default(""),
   urllandingartistames2: z
     .string()
     .trim()
     .min(1, "La URL de landing 2 del artista del mes es obligatoria.")
     .max(1024),
+  textolandingartistames2: z.string().trim().max(10_000).default(""),
   urllandingartistames3: z
     .string()
     .trim()
     .min(1, "La URL de landing 3 del artista del mes es obligatoria.")
     .max(1024),
+  textolandingartistames3: z.string().trim().max(10_000).default(""),
 })
 
 const updateArtistMonthFeatureSchema = createArtistMonthFeatureSchema
@@ -1033,8 +1036,11 @@ export async function createArtistMonthFeature(actor: Actor, rawInput: unknown) 
       year: input.year,
       month: input.month,
       urllandingartistames: input.urllandingartistames,
+      textolandingartistames: input.textolandingartistames,
       urllandingartistames2: input.urllandingartistames2,
+      textolandingartistames2: input.textolandingartistames2,
       urllandingartistames3: input.urllandingartistames3,
+      textolandingartistames3: input.textolandingartistames3,
     })
     .returning()
   return created
@@ -1051,11 +1057,20 @@ export async function updateArtistMonthFeature(actor: Actor, rawInput: unknown) 
   if (input.urllandingartistames !== undefined) {
     patch.urllandingartistames = input.urllandingartistames
   }
+  if (input.textolandingartistames !== undefined) {
+    patch.textolandingartistames = input.textolandingartistames
+  }
   if (input.urllandingartistames2 !== undefined) {
     patch.urllandingartistames2 = input.urllandingartistames2
   }
+  if (input.textolandingartistames2 !== undefined) {
+    patch.textolandingartistames2 = input.textolandingartistames2
+  }
   if (input.urllandingartistames3 !== undefined) {
     patch.urllandingartistames3 = input.urllandingartistames3
+  }
+  if (input.textolandingartistames3 !== undefined) {
+    patch.textolandingartistames3 = input.textolandingartistames3
   }
 
   const [updated] = await db

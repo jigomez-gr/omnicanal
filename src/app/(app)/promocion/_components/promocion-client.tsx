@@ -221,8 +221,11 @@ export function PromocionClient({
     String(new Date().getMonth() + 1).padStart(2, "0"),
   )
   const [monthFeatureUrl, setMonthFeatureUrl] = useState("")
+  const [monthFeatureTexto, setMonthFeatureTexto] = useState("")
   const [monthFeatureUrl2, setMonthFeatureUrl2] = useState("")
+  const [monthFeatureTexto2, setMonthFeatureTexto2] = useState("")
   const [monthFeatureUrl3, setMonthFeatureUrl3] = useState("")
+  const [monthFeatureTexto3, setMonthFeatureTexto3] = useState("")
 
   // ─── Master/Detail: Material Multimedia para Web ───
   const [editingDetailId, setEditingDetailId] = useState<string | null>(null)
@@ -635,8 +638,11 @@ export function PromocionClient({
     setMonthFeatureYear(f.year)
     setMonthFeatureMonth(f.month)
     setMonthFeatureUrl(f.urllandingartistames)
+    setMonthFeatureTexto(f.textolandingartistames ?? "")
     setMonthFeatureUrl2(f.urllandingartistames2 ?? "")
+    setMonthFeatureTexto2(f.textolandingartistames2 ?? "")
     setMonthFeatureUrl3(f.urllandingartistames3 ?? "")
+    setMonthFeatureTexto3(f.textolandingartistames3 ?? "")
     setIsMonthFeatureModalOpen(true)
     setFeedback(`Editando Artista del Mes (${f.month}/${f.year}).`)
   }
@@ -647,8 +653,11 @@ export function PromocionClient({
     setMonthFeatureYear(String(new Date().getFullYear()))
     setMonthFeatureMonth(String(new Date().getMonth() + 1).padStart(2, "0"))
     setMonthFeatureUrl("")
+    setMonthFeatureTexto("")
     setMonthFeatureUrl2("")
+    setMonthFeatureTexto2("")
     setMonthFeatureUrl3("")
+    setMonthFeatureTexto3("")
     setIsMonthFeatureModalOpen(false)
   }
 
@@ -1628,7 +1637,7 @@ export function PromocionClient({
                                           className="truncate font-medium text-sky-700 hover:underline"
                                           title={mf.urllandingartistames}
                                         >
-                                          Landing 1
+                                          {mf.textolandingartistames || "Landing 1"}
                                         </a>
                                         {mf.urllandingartistames2 && (
                                           <a
@@ -1638,7 +1647,7 @@ export function PromocionClient({
                                             className="truncate font-medium text-sky-700 hover:underline"
                                             title={mf.urllandingartistames2}
                                           >
-                                            · Landing 2
+                                            · {mf.textolandingartistames2 || "Landing 2"}
                                           </a>
                                         )}
                                         {mf.urllandingartistames3 && (
@@ -1649,7 +1658,7 @@ export function PromocionClient({
                                             className="truncate font-medium text-sky-700 hover:underline"
                                             title={mf.urllandingartistames3}
                                           >
-                                            · Landing 3
+                                            · {mf.textolandingartistames3 || "Landing 3"}
                                           </a>
                                         )}
                                       </div>
@@ -2412,7 +2421,7 @@ export function PromocionClient({
                                         className="truncate text-sky-700 hover:underline"
                                         title={mf.urllandingartistames}
                                       >
-                                        Landing 1
+                                        {mf.textolandingartistames || "Landing 1"}
                                       </a>
                                       {mf.urllandingartistames2 && (
                                         <a
@@ -2422,7 +2431,7 @@ export function PromocionClient({
                                           className="truncate text-sky-700 hover:underline"
                                           title={mf.urllandingartistames2}
                                         >
-                                          · Landing 2
+                                          · {mf.textolandingartistames2 || "Landing 2"}
                                         </a>
                                       )}
                                       {mf.urllandingartistames3 && (
@@ -2433,7 +2442,7 @@ export function PromocionClient({
                                           className="truncate text-sky-700 hover:underline"
                                           title={mf.urllandingartistames3}
                                         >
-                                          · Landing 3
+                                          · {mf.textolandingartistames3 || "Landing 3"}
                                         </a>
                                       )}
                                     </div>
@@ -2999,32 +3008,70 @@ export function PromocionClient({
                         </select>
                       </div>
                     </div>
-                    <div>
-                      <Label>URL Landing 1 Artista del Mes (urllandingartistames) *</Label>
-                      <Input
-                        value={monthFeatureUrl}
-                        onChange={(e) => setMonthFeatureUrl(e.target.value)}
-                        maxLength={1024}
-                        placeholder="https://soniqueteflamenco.com/artista-del-mes/..."
-                      />
+                    <div className="space-y-2 rounded-lg border bg-stone-50/70 p-2.5">
+                      <div>
+                        <Label className="text-xs">URL Landing 1 (urllandingartistames) *</Label>
+                        <Input
+                          value={monthFeatureUrl}
+                          onChange={(e) => setMonthFeatureUrl(e.target.value)}
+                          maxLength={1024}
+                          placeholder="https://soniqueteflamenco.com/artista-del-mes/..."
+                          className="h-8 text-xs bg-white"
+                        />
+                      </div>
+                      <div>
+                        <Label className="text-xs">Texto en pantalla Landing 1 (textolandingartistames)</Label>
+                        <Input
+                          value={monthFeatureTexto}
+                          onChange={(e) => setMonthFeatureTexto(e.target.value)}
+                          placeholder="Ej. Ver especial del mes · Entrevista y vídeo"
+                          className="h-8 text-xs bg-white"
+                        />
+                      </div>
                     </div>
-                    <div>
-                      <Label>URL Landing 2 Artista del Mes (urllandingartistames2) *</Label>
-                      <Input
-                        value={monthFeatureUrl2}
-                        onChange={(e) => setMonthFeatureUrl2(e.target.value)}
-                        maxLength={1024}
-                        placeholder="https://soniqueteflamenco.com/artista-del-mes-2/..."
-                      />
+
+                    <div className="space-y-2 rounded-lg border bg-stone-50/70 p-2.5">
+                      <div>
+                        <Label className="text-xs">URL Landing 2 (urllandingartistames2) *</Label>
+                        <Input
+                          value={monthFeatureUrl2}
+                          onChange={(e) => setMonthFeatureUrl2(e.target.value)}
+                          maxLength={1024}
+                          placeholder="https://soniqueteflamenco.com/artista-del-mes-2/..."
+                          className="h-8 text-xs bg-white"
+                        />
+                      </div>
+                      <div>
+                        <Label className="text-xs">Texto en pantalla Landing 2 (textolandingartistames2)</Label>
+                        <Input
+                          value={monthFeatureTexto2}
+                          onChange={(e) => setMonthFeatureTexto2(e.target.value)}
+                          placeholder="Ej. Ver galería de fotos"
+                          className="h-8 text-xs bg-white"
+                        />
+                      </div>
                     </div>
-                    <div>
-                      <Label>URL Landing 3 Artista del Mes (urllandingartistames3) *</Label>
-                      <Input
-                        value={monthFeatureUrl3}
-                        onChange={(e) => setMonthFeatureUrl3(e.target.value)}
-                        maxLength={1024}
-                        placeholder="https://soniqueteflamenco.com/artista-del-mes-3/..."
-                      />
+
+                    <div className="space-y-2 rounded-lg border bg-stone-50/70 p-2.5">
+                      <div>
+                        <Label className="text-xs">URL Landing 3 (urllandingartistames3) *</Label>
+                        <Input
+                          value={monthFeatureUrl3}
+                          onChange={(e) => setMonthFeatureUrl3(e.target.value)}
+                          maxLength={1024}
+                          placeholder="https://soniqueteflamenco.com/artista-del-mes-3/..."
+                          className="h-8 text-xs bg-white"
+                        />
+                      </div>
+                      <div>
+                        <Label className="text-xs">Texto en pantalla Landing 3 (textolandingartistames3)</Label>
+                        <Input
+                          value={monthFeatureTexto3}
+                          onChange={(e) => setMonthFeatureTexto3(e.target.value)}
+                          placeholder="Ej. Reservar espectáculo"
+                          className="h-8 text-xs bg-white"
+                        />
+                      </div>
                     </div>
                     <DialogFooter className="pt-2">
                       <Button
@@ -3053,8 +3100,11 @@ export function PromocionClient({
                                 year: monthFeatureYear.trim(),
                                 month: monthFeatureMonth,
                                 urllandingartistames: monthFeatureUrl.trim(),
+                                textolandingartistames: monthFeatureTexto.trim(),
                                 urllandingartistames2: monthFeatureUrl2.trim(),
+                                textolandingartistames2: monthFeatureTexto2.trim(),
                                 urllandingartistames3: monthFeatureUrl3.trim(),
+                                textolandingartistames3: monthFeatureTexto3.trim(),
                               })
                               setFeedback(
                                 `Artista del Mes (${monthFeatureMonth}/${monthFeatureYear}) actualizado.`,
@@ -3065,8 +3115,11 @@ export function PromocionClient({
                                 year: monthFeatureYear.trim(),
                                 month: monthFeatureMonth,
                                 urllandingartistames: monthFeatureUrl.trim(),
+                                textolandingartistames: monthFeatureTexto.trim(),
                                 urllandingartistames2: monthFeatureUrl2.trim(),
+                                textolandingartistames2: monthFeatureTexto2.trim(),
                                 urllandingartistames3: monthFeatureUrl3.trim(),
+                                textolandingartistames3: monthFeatureTexto3.trim(),
                               })
                               setFeedback(
                                 `Artista del Mes (${monthFeatureMonth}/${monthFeatureYear}) registrado.`,

@@ -727,11 +727,17 @@ describe("Agencia de Promoción Flamenca, Cal.com, Stripe y VAPI/Zadarma", () =>
       year: "2026",
       month: "5",
       urllandingartistames: "https://soniqueteflamenco.com/artista-del-mes/2026-05-diego-moron",
+      textolandingartistames: "Especial Mayo Diego del Morón",
       urllandingartistames2: "https://soniqueteflamenco.com/artista-del-mes/2026-05-diego-moron-2",
+      textolandingartistames2: "Galería de fotos Mayo",
       urllandingartistames3: "https://soniqueteflamenco.com/artista-del-mes/2026-05-diego-moron-3",
+      textolandingartistames3: "Reservar recital Mayo",
     })
     expect(created.year).toBe("2026")
     expect(created.month).toBe("05")
+    expect(created.textolandingartistames).toBe("Especial Mayo Diego del Morón")
+    expect(created.textolandingartistames2).toBe("Galería de fotos Mayo")
+    expect(created.textolandingartistames3).toBe("Reservar recital Mayo")
     expect(created.urllandingartistames).toBe(
       "https://soniqueteflamenco.com/artista-del-mes/2026-05-diego-moron",
     )
