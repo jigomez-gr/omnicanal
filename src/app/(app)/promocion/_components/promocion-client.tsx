@@ -68,7 +68,9 @@ import {
   FLAMENCO_LANDING_URL,
   FLAMENCO_MEDIA_PIECES,
   MEDIA_SOURCE_PLATFORM_LABELS,
+  NORMALIZED_COUNTRIES,
   VENUE_KIND_LABELS,
+  getCountryNameByCode,
   resolveEffectiveCanDiscussMoney,
   resolveEffectiveCommissionPercent,
   type ArtistDiscipline,
@@ -191,7 +193,11 @@ export function PromocionClient({
   const [altGuitarists, setAltGuitarists] = useState("Paco Heredia, Curro de Jerez")
   const [baseCacheEur, setBaseCacheEur] = useState("2200")
   const [minCacheEur, setMinCacheEur] = useState("1500")
+  const [artistCountryCode, setArtistCountryCode] = useState("ES")
+  const [artistCountryName, setArtistCountryName] = useState("España")
   const [artistCity, setArtistCity] = useState("Madrid")
+  const [artistStreetAddress, setArtistStreetAddress] = useState("")
+  const [artistPostalCode, setArtistPostalCode] = useState("")
   const [artistEmail, setArtistEmail] = useState("")
   const [artistPhone, setArtistPhone] = useState("")
   const [artistWeb, setArtistWeb] = useState("")
@@ -271,7 +277,11 @@ export function PromocionClient({
   >({})
   const [repPhone, setRepPhone] = useState("")
   const [repEmail, setRepEmail] = useState("")
+  const [repCountryCode, setRepCountryCode] = useState("ES")
+  const [repCountryName, setRepCountryName] = useState("España")
   const [repCity, setRepCity] = useState("Madrid")
+  const [repStreetAddress, setRepStreetAddress] = useState("")
+  const [repPostalCode, setRepPostalCode] = useState("")
   const [repNotes, setRepNotes] = useState("")
   const [repSelectedArtistIds, setRepSelectedArtistIds] = useState<string[]>([])
   const [repMutualAgreement, setRepMutualAgreement] = useState(true)
@@ -418,7 +428,11 @@ export function PromocionClient({
         a.legalName,
         a.discipline,
         ARTIST_DISCIPLINE_LABELS[a.discipline as ArtistDiscipline],
+        a.countryCode,
+        a.countryName,
         a.city,
+        a.streetAddress,
+        a.postalCode,
         a.styles,
         a.email,
         a.phone,
@@ -449,7 +463,11 @@ export function PromocionClient({
       matchesSearchQuery(appliedRepsSearch, [
         r.fullName,
         r.agencyName,
+        r.countryCode,
+        r.countryName,
         r.city,
+        r.streetAddress,
+        r.postalCode,
         r.roleKind,
         r.email,
         r.phone,
@@ -547,7 +565,11 @@ export function PromocionClient({
     )
     setBaseCacheEur(String(a.baseCacheEur))
     setMinCacheEur(String(a.minCacheEur))
+    setArtistCountryCode(a.countryCode || "ES")
+    setArtistCountryName(a.countryName || getCountryNameByCode(a.countryCode))
     setArtistCity(a.city)
+    setArtistStreetAddress(a.streetAddress ?? "")
+    setArtistPostalCode(a.postalCode ?? "")
     setArtistEmail(a.email ?? "")
     setArtistPhone(a.phone ?? "")
     setArtistWeb(a.websiteUrl ?? "")
@@ -570,6 +592,11 @@ export function PromocionClient({
     setArtisticName("")
     setLegalName("")
     setArtistBio("")
+    setArtistCountryCode("ES")
+    setArtistCountryName("España")
+    setArtistCity("Madrid")
+    setArtistStreetAddress("")
+    setArtistPostalCode("")
     setArtistEmail("")
     setArtistPhone("")
     setArtistWeb("")
@@ -690,7 +717,11 @@ export function PromocionClient({
     setRepCanDiscussMoney(Boolean(r.canDiscussMoneyDirectly))
     setRepPhone(r.phone ?? "")
     setRepEmail(r.email ?? "")
+    setRepCountryCode(r.countryCode || "ES")
+    setRepCountryName(r.countryName || getCountryNameByCode(r.countryCode))
     setRepCity(r.city)
+    setRepStreetAddress(r.streetAddress ?? "")
+    setRepPostalCode(r.postalCode ?? "")
     setRepNotes(r.notes ?? "")
     const assignedArtists = snapshot.artists.filter((a) => a.representativeId === r.id)
     setRepSelectedArtistIds(assignedArtists.map((a) => a.id))
@@ -719,6 +750,11 @@ export function PromocionClient({
     setRepName("")
     setRepPhone("")
     setRepEmail("")
+    setRepCountryCode("ES")
+    setRepCountryName("España")
+    setRepCity("Madrid")
+    setRepStreetAddress("")
+    setRepPostalCode("")
     setRepNotes("")
     setRepCanDiscussMoney(false)
     setRepSelectedArtistIds([])
@@ -1449,7 +1485,15 @@ export function PromocionClient({
                                 )}
                               </div>
                               <p className="mt-1 text-xs text-stone-500">
-                                {artist.city} · {artist.email || "Sin email"} ·{" "}
+                                {[
+                                  artist.streetAddress,
+                                  artist.postalCode,
+                                  artist.city,
+                                  `${artist.countryName || getCountryNameByCode(artist.countryCode)} (${artist.countryCode || "ES"})`,
+                                ]
+                                  .filter(Boolean)
+                                  .join(", ")}{" "}
+                                · {artist.email || "Sin email"} ·{" "}
                                 {artist.phone || "Sin teléfono"}
                                 {rep ? ` · Rep.: ${rep.fullName}` : ""}
                                 {artist.patreal ? ` · Path real: ${artist.patreal}` : ""}
@@ -2162,10 +2206,54 @@ export function PromocionClient({
                         />
                       </div>
                       <div>
-                        <Label>Ciudad base</Label>
+                        <Label>País normalizado (ISO)</Label>
+                        <select
+                          className="w-full rounded-md border px-3 py-2 text-sm bg-white"
+                          value={artistCountryCode}
+                          onChange={(e) => {
+                            const code = e.target.value
+                            setArtistCountryCode(code)
+                            setArtistCountryName(getCountryNameByCode(code))
+                          }}
+                        >
+                          {NORMALIZED_COUNTRIES.map((c) => (
+                            <option key={c.code} value={c.code}>
+                              {c.code} — {c.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <Label>País (descripción)</Label>
+                        <Input
+                          value={artistCountryName}
+                          onChange={(e) => setArtistCountryName(e.target.value)}
+                          placeholder="España"
+                        />
+                      </div>
+                      <div>
+                        <Label>Ciudad</Label>
                         <Input
                           value={artistCity}
                           onChange={(e) => setArtistCity(e.target.value)}
+                          placeholder="Madrid"
+                        />
+                      </div>
+                      <div>
+                        <Label>Calle y número</Label>
+                        <Input
+                          value={artistStreetAddress}
+                          onChange={(e) => setArtistStreetAddress(e.target.value)}
+                          placeholder="Ej. Calle de Alcalá, 42, 2º"
+                        />
+                      </div>
+                      <div>
+                        <Label>Código postal</Label>
+                        <Input
+                          value={artistPostalCode}
+                          onChange={(e) => setArtistPostalCode(e.target.value)}
+                          maxLength={20}
+                          placeholder="Ej. 28014"
                         />
                       </div>
                       <div className="sm:col-span-2">
@@ -2554,7 +2642,11 @@ export function PromocionClient({
                                 .filter(Boolean),
                               baseCacheEur: Number(baseCacheEur) || 2000,
                               minCacheEur: Number(minCacheEur) || 1400,
+                              countryCode: artistCountryCode,
+                              countryName: artistCountryName || getCountryNameByCode(artistCountryCode),
                               city: artistCity,
+                              streetAddress: artistStreetAddress || null,
+                              postalCode: artistPostalCode || null,
                               email: artistEmail || null,
                               phone: artistPhone || null,
                               websiteUrl: artistWeb || null,
@@ -3263,8 +3355,16 @@ export function PromocionClient({
                           </Badge>
                         </div>
                         <p className="text-xs text-stone-500">
-                          {rep.agencyName || "Agencia propia"} · {rep.city} · {rep.email} ·{" "}
-                          {rep.phone}
+                          {rep.agencyName || "Agencia propia"} ·{" "}
+                          {[
+                            rep.streetAddress,
+                            rep.postalCode,
+                            rep.city,
+                            `${rep.countryName || getCountryNameByCode(rep.countryCode)} (${rep.countryCode || "ES"})`,
+                          ]
+                            .filter(Boolean)
+                            .join(", ")}{" "}
+                          · {rep.email} · {rep.phone}
                         </p>
                       </div>
                       <div className="flex items-center gap-1.5">
@@ -3467,8 +3567,51 @@ export function PromocionClient({
                     </select>
                   </div>
                   <div>
+                    <Label>País normalizado (ISO)</Label>
+                    <select
+                      className="w-full rounded-md border px-3 py-2 text-sm bg-white"
+                      value={repCountryCode}
+                      onChange={(e) => {
+                        const code = e.target.value
+                        setRepCountryCode(code)
+                        setRepCountryName(getCountryNameByCode(code))
+                      }}
+                    >
+                      {NORMALIZED_COUNTRIES.map((c) => (
+                        <option key={c.code} value={c.code}>
+                          {c.code} — {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <Label>País (descripción)</Label>
+                    <Input
+                      value={repCountryName}
+                      onChange={(e) => setRepCountryName(e.target.value)}
+                      placeholder="España"
+                    />
+                  </div>
+                  <div>
                     <Label>Ciudad</Label>
                     <Input value={repCity} onChange={(e) => setRepCity(e.target.value)} />
+                  </div>
+                  <div className="sm:col-span-2 lg:col-span-2">
+                    <Label>Calle y número</Label>
+                    <Input
+                      value={repStreetAddress}
+                      onChange={(e) => setRepStreetAddress(e.target.value)}
+                      placeholder="Ej. Avenida de la Constitución, 15, 3º"
+                    />
+                  </div>
+                  <div>
+                    <Label>Código postal</Label>
+                    <Input
+                      value={repPostalCode}
+                      onChange={(e) => setRepPostalCode(e.target.value)}
+                      maxLength={20}
+                      placeholder="Ej. 41004"
+                    />
                   </div>
                   <div>
                     <Label>Teléfono</Label>
@@ -3769,7 +3912,11 @@ export function PromocionClient({
                         canDiscussMoneyDirectly: repCanDiscussMoney,
                         phone: repPhone || null,
                         email: repEmail || null,
+                        countryCode: repCountryCode,
+                        countryName: repCountryName || getCountryNameByCode(repCountryCode),
                         city: repCity,
+                        streetAddress: repStreetAddress || null,
+                        postalCode: repPostalCode || null,
                         notes: repNotes || null,
                         representedArtistIds: repSelectedArtistIds,
                         artistAssignments: repSelectedArtistIds.map((artistId) => {

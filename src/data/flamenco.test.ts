@@ -794,7 +794,16 @@ describe("Agencia de Promoción Flamenca, Cal.com, Stripe y VAPI/Zadarma", () =>
       artisticName: "Artista Comisión Propia",
       discipline: "cante",
       baseCacheEur: 2000,
+      countryCode: "FR",
+      city: "París",
+      streetAddress: "Rue de Rivoli, 10",
+      postalCode: "75001",
     })
+    expect(artistA.countryCode).toBe("FR")
+    expect(artistA.countryName).toBe("Francia")
+    expect(artistA.city).toBe("París")
+    expect(artistA.streetAddress).toBe("Rue de Rivoli, 10")
+    expect(artistA.postalCode).toBe("75001")
     const artistB = await createFlamencoArtist(owner.actor, {
       artisticName: "Artista Comisión Global",
       discipline: "baile",
@@ -805,6 +814,10 @@ describe("Agencia de Promoción Flamenca, Cal.com, Stripe y VAPI/Zadarma", () =>
       fullName: "Rep Master Detail",
       commissionPercent: 15,
       canDiscussMoneyDirectly: false,
+      countryCode: "ES",
+      city: "Sevilla",
+      streetAddress: "Av. de la Constitución, 15",
+      postalCode: "41004",
       representedArtistIds: [artistA.id, artistB.id],
       artistAssignments: [
         { artistId: artistA.id, commissionPercent: 20, canDiscussMoneyDirectly: true },
@@ -814,6 +827,11 @@ describe("Agencia de Promoción Flamenca, Cal.com, Stripe y VAPI/Zadarma", () =>
     })
 
     expect(rep.canDiscussMoneyDirectly).toBe(false)
+    expect(rep.countryCode).toBe("ES")
+    expect(rep.countryName).toBe("España")
+    expect(rep.city).toBe("Sevilla")
+    expect(rep.streetAddress).toBe("Av. de la Constitución, 15")
+    expect(rep.postalCode).toBe("41004")
 
     const snapshot = await getFlamencoHubSnapshot(viewer.actor)
     const detailA = snapshot.representativeArtists.find(

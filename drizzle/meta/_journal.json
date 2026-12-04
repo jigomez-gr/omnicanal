@@ -155,6 +155,13 @@
       "when": 1796343600000,
       "tag": "0021_representative_artists_master_detail",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796344800000,
+      "tag": "0022_artists_reps_address_country",
+      "breakpoints": true
     }
   ]
 }

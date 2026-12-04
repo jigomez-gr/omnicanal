@@ -522,3 +522,30 @@ export function resolveEffectiveCanDiscussMoney(
   }
   return globalAllow
 }
+
+export const NORMALIZED_COUNTRIES = [
+  { code: "ES", name: "España" },
+  { code: "PT", name: "Portugal" },
+  { code: "FR", name: "Francia" },
+  { code: "IT", name: "Italia" },
+  { code: "DE", name: "Alemania" },
+  { code: "GB", name: "Reino Unido" },
+  { code: "US", name: "Estados Unidos" },
+  { code: "MX", name: "México" },
+  { code: "AR", name: "Argentina" },
+  { code: "CO", name: "Colombia" },
+  { code: "CL", name: "Chile" },
+  { code: "JP", name: "Japón" },
+  { code: "NL", name: "Países Bajos" },
+  { code: "BE", name: "Bélgica" },
+  { code: "CH", name: "Suiza" },
+  { code: "AT", name: "Austria" },
+  { code: "BR", name: "Brasil" },
+  { code: "CA", name: "Canadá" },
+  { code: "MA", name: "Marruecos" },
+] as const
+
+export function getCountryNameByCode(code: string | null | undefined): string {
+  const normalized = (code || "ES").trim().toUpperCase()
+  return NORMALIZED_COUNTRIES.find((c) => c.code === normalized)?.name ?? normalized
+}
