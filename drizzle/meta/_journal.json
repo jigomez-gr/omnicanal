@@ -148,6 +148,13 @@
       "when": 1796342400000,
       "tag": "0020_artist_month_features_texts",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796343600000,
+      "tag": "0021_representative_artists_master_detail",
+      "breakpoints": true
     }
   ]
 }

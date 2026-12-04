@@ -55,6 +55,7 @@ export const representatives = pgTable(
     agencyName: text("agency_name"),
     roleKind: text("role_kind").notNull().default("manager"),
     commissionPercent: integer("commission_percent").notNull().default(15),
+    canDiscussMoneyDirectly: bool("can_discuss_money_directly").notNull().default(false),
     phone: text("phone"),
     email: text("email"),
     websiteUrl: text("website_url"),
@@ -458,5 +459,25 @@ export const artistMonthFeatures = pgTable(
   (t) => [
     index("artist_month_features_artist_idx").on(t.artistId),
     index("artist_month_features_period_idx").on(t.year, t.month),
+  ],
+).enableRLS()
+
+export const representativeArtists = pgTable(
+  "representative_artists",
+  {
+    id: id(),
+    representativeId: text("representative_id")
+      .notNull()
+      .references(() => representatives.id, { onDelete: "cascade" }),
+    artistId: text("artist_id")
+      .notNull()
+      .references(() => artists.id, { onDelete: "cascade" }),
+    commissionPercent: integer("commission_percent").notNull().default(0),
+    canDiscussMoneyDirectly: bool("can_discuss_money_directly"),
+    ...timestamps(),
+  },
+  (t) => [
+    index("representative_artists_rep_idx").on(t.representativeId),
+    index("representative_artists_artist_idx").on(t.artistId),
   ],
 ).enableRLS()

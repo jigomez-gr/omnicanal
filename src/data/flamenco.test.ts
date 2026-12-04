@@ -1,6 +1,10 @@
 import { createHmac } from "node:crypto"
 import { beforeAll, describe, expect, it } from "vitest"
-import { FLAMENCO_MEDIA_PIECES } from "@/lib/flamenco/catalog"
+import {
+  FLAMENCO_MEDIA_PIECES,
+  resolveEffectiveCanDiscussMoney,
+  resolveEffectiveCommissionPercent,
+} from "@/lib/flamenco/catalog"
 import { verifyStripeWebhookSignature } from "@/lib/stripe/client"
 import {
   generateZadarmaAuthHeader,
@@ -773,5 +777,56 @@ describe("Agencia de Promoción Flamenca, Cal.com, Stripe y VAPI/Zadarma", () =>
     await deleteArtistMonthFeature(owner.actor, created.id)
     snapshot = await getFlamencoHubSnapshot(viewer.actor)
     expect(snapshot.artistMonthFeatures.filter((f) => f.artistId === artist.id).length).toBe(0)
+  })
+
+  it("[FLA-REP-02] resuelve comisión y permiso de hablar dinero por artista en master/detail de representantes", async () => {
+    // Reglas de precedencia puras
+    expect(resolveEffectiveCommissionPercent(15, 0)).toBe(15)
+    expect(resolveEffectiveCommissionPercent(15, null)).toBe(15)
+    expect(resolveEffectiveCommissionPercent(15, 22)).toBe(22)
+
+    expect(resolveEffectiveCanDiscussMoney(false, null)).toBe(false)
+    expect(resolveEffectiveCanDiscussMoney(true, null)).toBe(true)
+    expect(resolveEffectiveCanDiscussMoney(false, true)).toBe(true)
+    expect(resolveEffectiveCanDiscussMoney(true, false)).toBe(false)
+
+    const artistA = await createFlamencoArtist(owner.actor, {
+      artisticName: "Artista Comisión Propia",
+      discipline: "cante",
+      baseCacheEur: 2000,
+    })
+    const artistB = await createFlamencoArtist(owner.actor, {
+      artisticName: "Artista Comisión Global",
+      discipline: "baile",
+      baseCacheEur: 2200,
+    })
+
+    const rep = await createFlamencoRepresentative(owner.actor, {
+      fullName: "Rep Master Detail",
+      commissionPercent: 15,
+      canDiscussMoneyDirectly: false,
+      representedArtistIds: [artistA.id, artistB.id],
+      artistAssignments: [
+        { artistId: artistA.id, commissionPercent: 20, canDiscussMoneyDirectly: true },
+        { artistId: artistB.id, commissionPercent: 0, canDiscussMoneyDirectly: null },
+      ],
+      mutualAgreementConfirmed: true,
+    })
+
+    expect(rep.canDiscussMoneyDirectly).toBe(false)
+
+    const snapshot = await getFlamencoHubSnapshot(viewer.actor)
+    const detailA = snapshot.representativeArtists.find(
+      (ra) => ra.representativeId === rep.id && ra.artistId === artistA.id,
+    )!
+    const detailB = snapshot.representativeArtists.find(
+      (ra) => ra.representativeId === rep.id && ra.artistId === artistB.id,
+    )!
+
+    expect(resolveEffectiveCommissionPercent(rep.commissionPercent, detailA.commissionPercent)).toBe(20)
+    expect(resolveEffectiveCanDiscussMoney(rep.canDiscussMoneyDirectly, detailA.canDiscussMoneyDirectly)).toBe(true)
+
+    expect(resolveEffectiveCommissionPercent(rep.commissionPercent, detailB.commissionPercent)).toBe(15)
+    expect(resolveEffectiveCanDiscussMoney(rep.canDiscussMoneyDirectly, detailB.canDiscussMoneyDirectly)).toBe(false)
   })
 })

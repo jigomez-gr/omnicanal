@@ -69,6 +69,8 @@ import {
   FLAMENCO_MEDIA_PIECES,
   MEDIA_SOURCE_PLATFORM_LABELS,
   VENUE_KIND_LABELS,
+  resolveEffectiveCanDiscussMoney,
+  resolveEffectiveCommissionPercent,
   type ArtistDiscipline,
   type EventKind,
   type FlamencoDetailMimeType,
@@ -263,6 +265,10 @@ export function PromocionClient({
     "manager" | "booking_agent" | "apoderado" | "productor"
   >("manager")
   const [repCommission, setRepCommission] = useState("15")
+  const [repCanDiscussMoney, setRepCanDiscussMoney] = useState(false)
+  const [repArtistDetails, setRepArtistDetails] = useState<
+    Record<string, { commissionPercent: number; canDiscussMoneyDirectly: boolean | null }>
+  >({})
   const [repPhone, setRepPhone] = useState("")
   const [repEmail, setRepEmail] = useState("")
   const [repCity, setRepCity] = useState("Madrid")
@@ -681,12 +687,27 @@ export function PromocionClient({
       (r.roleKind as "manager" | "booking_agent" | "apoderado" | "productor") || "manager",
     )
     setRepCommission(String(r.commissionPercent))
+    setRepCanDiscussMoney(Boolean(r.canDiscussMoneyDirectly))
     setRepPhone(r.phone ?? "")
     setRepEmail(r.email ?? "")
     setRepCity(r.city)
     setRepNotes(r.notes ?? "")
     const assignedArtists = snapshot.artists.filter((a) => a.representativeId === r.id)
     setRepSelectedArtistIds(assignedArtists.map((a) => a.id))
+    const detailMap: Record<
+      string,
+      { commissionPercent: number; canDiscussMoneyDirectly: boolean | null }
+    > = {}
+    for (const art of assignedArtists) {
+      const existing = (snapshot.representativeArtists ?? []).find(
+        (ra) => ra.representativeId === r.id && ra.artistId === art.id,
+      )
+      detailMap[art.id] = {
+        commissionPercent: existing?.commissionPercent ?? 0,
+        canDiscussMoneyDirectly: existing?.canDiscussMoneyDirectly ?? null,
+      }
+    }
+    setRepArtistDetails(detailMap)
     setRepMutualAgreement(true)
     setArtistToAddId("")
     setIsRepModalOpen(true)
@@ -699,7 +720,9 @@ export function PromocionClient({
     setRepPhone("")
     setRepEmail("")
     setRepNotes("")
+    setRepCanDiscussMoney(false)
     setRepSelectedArtistIds([])
+    setRepArtistDetails({})
     setRepMutualAgreement(true)
     setArtistToAddId("")
     setIsRepModalOpen(false)
@@ -3222,11 +3245,21 @@ export function PromocionClient({
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <h4 className="font-bold text-stone-900">{rep.fullName}</h4>
                           <Badge variant="secondary">{rep.roleKind}</Badge>
                           <Badge className="bg-amber-100 text-amber-900">
-                            Comisión {rep.commissionPercent}%
+                            Comisión global {rep.commissionPercent}%
+                          </Badge>
+                          <Badge
+                            variant="outline"
+                            className={
+                              rep.canDiscussMoneyDirectly
+                                ? "border-emerald-300 bg-emerald-50 text-emerald-900"
+                                : "border-stone-300 bg-stone-50 text-stone-700"
+                            }
+                          >
+                            Dinero directo: {rep.canDiscussMoneyDirectly ? "Sí (S)" : "No (N)"}
                           </Badge>
                         </div>
                         <p className="text-xs text-stone-500">
@@ -3304,26 +3337,54 @@ export function PromocionClient({
                             </p>
                           ) : (
                             <div className="mt-1.5 flex flex-wrap gap-1.5">
-                              {repArtists.map((art) => (
-                                <button
-                                  key={art.id}
-                                  type="button"
-                                  onClick={() => setViewingArtist(art)}
-                                  className="inline-flex items-center gap-1.5 rounded-md bg-white border border-stone-200 px-2 py-0.5 text-xs text-stone-800 shadow-2xs hover:border-amber-400 hover:bg-amber-50/70 transition-colors cursor-pointer group text-left"
-                                  title="Clic para ver o modificar los datos de este intérprete"
-                                >
-                                  <span className="font-semibold text-stone-900 group-hover:text-amber-900">
-                                    {art.artisticName}
-                                  </span>
-                                  <span className="text-[10px] text-stone-500 uppercase font-mono">
-                                    ({art.discipline})
-                                  </span>
-                                  <span className="inline-flex items-center text-[9px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1 py-0.2 rounded">
-                                    ✓ Acuerdo mutuo
-                                  </span>
-                                  <Eye className="size-3 text-stone-400 group-hover:text-amber-700 ml-0.5" />
-                                </button>
-                              ))}
+                              {repArtists.map((art) => {
+                                const detail = (snapshot.representativeArtists ?? []).find(
+                                  (ra) => ra.representativeId === rep.id && ra.artistId === art.id,
+                                )
+                                const effectiveCommission = resolveEffectiveCommissionPercent(
+                                  rep.commissionPercent,
+                                  detail?.commissionPercent,
+                                )
+                                const effectiveMoney = resolveEffectiveCanDiscussMoney(
+                                  Boolean(rep.canDiscussMoneyDirectly),
+                                  detail?.canDiscussMoneyDirectly,
+                                )
+                                const hasCustomCommission =
+                                  detail?.commissionPercent !== undefined && detail.commissionPercent !== 0
+                                const hasCustomMoney =
+                                  detail?.canDiscussMoneyDirectly !== null &&
+                                  detail?.canDiscussMoneyDirectly !== undefined
+                                return (
+                                  <button
+                                    key={art.id}
+                                    type="button"
+                                    onClick={() => setViewingArtist(art)}
+                                    className="inline-flex flex-wrap items-center gap-1.5 rounded-md bg-white border border-stone-200 px-2 py-0.5 text-xs text-stone-800 shadow-2xs hover:border-amber-400 hover:bg-amber-50/70 transition-colors cursor-pointer group text-left"
+                                    title="Clic para ver o modificar los datos de este intérprete"
+                                  >
+                                    <span className="font-semibold text-stone-900 group-hover:text-amber-900">
+                                      {art.artisticName}
+                                    </span>
+                                    <span className="text-[10px] text-stone-500 uppercase font-mono">
+                                      ({art.discipline})
+                                    </span>
+                                    <span className="inline-flex items-center text-[10px] font-semibold text-amber-900 bg-amber-50 border border-amber-200 px-1 rounded">
+                                      {effectiveCommission}%{hasCustomCommission ? " (artista)" : ""}
+                                    </span>
+                                    <span
+                                      className={`inline-flex items-center text-[10px] font-semibold px-1 rounded border ${
+                                        effectiveMoney
+                                          ? "text-emerald-900 bg-emerald-50 border-emerald-200"
+                                          : "text-stone-700 bg-stone-100 border-stone-200"
+                                      }`}
+                                    >
+                                      Dinero: {effectiveMoney ? "S" : "N"}
+                                      {hasCustomMoney ? " (artista)" : ""}
+                                    </span>
+                                    <Eye className="size-3 text-stone-400 group-hover:text-amber-700 ml-0.5" />
+                                  </button>
+                                )
+                              })}
                             </div>
                           )}
                         </div>
@@ -3385,12 +3446,25 @@ export function PromocionClient({
                     </select>
                   </div>
                   <div>
-                    <Label>Comisión (%)</Label>
+                    <Label>Comisión global (%)</Label>
                     <Input
                       type="number"
                       value={repCommission}
                       onChange={(e) => setRepCommission(e.target.value)}
                     />
+                  </div>
+                  <div className="sm:col-span-2 lg:col-span-3">
+                    <Label>
+                      ¿Se puede hablar directamente con sus artistas sobre dinero? (soniqueteflamenco.com)
+                    </Label>
+                    <select
+                      className="w-full rounded-md border px-3 py-2 text-sm bg-white"
+                      value={repCanDiscussMoney ? "S" : "N"}
+                      onChange={(e) => setRepCanDiscussMoney(e.target.value === "S")}
+                    >
+                      <option value="N">No (N) — Tratar condiciones económicas solo con el representante</option>
+                      <option value="S">Sí (S) — Se puede hablar directamente de dinero con sus artistas</option>
+                    </select>
                   </div>
                   <div>
                     <Label>Ciudad</Label>
@@ -3436,52 +3510,133 @@ export function PromocionClient({
                       {repSelectedArtistIds.map((artId) => {
                         const art = snapshot.artists.find((a) => a.id === artId)
                         if (!art) return null
+                        const detail = repArtistDetails[art.id] ?? {
+                          commissionPercent: 0,
+                          canDiscussMoneyDirectly: null,
+                        }
+                        const globalComm = Number(repCommission) || 15
+                        const effectiveComm = resolveEffectiveCommissionPercent(
+                          globalComm,
+                          detail.commissionPercent,
+                        )
+                        const effectiveMoney = resolveEffectiveCanDiscussMoney(
+                          repCanDiscussMoney,
+                          detail.canDiscussMoneyDirectly,
+                        )
                         return (
                           <div
                             key={art.id}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-stone-200 bg-white p-2.5 text-xs shadow-2xs"
+                            className="space-y-2 rounded-lg border border-stone-200 bg-white p-2.5 text-xs shadow-2xs"
                           >
-                            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                              <span className="font-bold text-stone-900">{art.artisticName}</span>
-                              <span className="text-[10px] text-stone-500 font-mono">({art.discipline})</span>
-                              <span className="text-[10px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 rounded">
-                                ✓ Acuerdo mutuo
-                              </span>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                <span className="font-bold text-stone-900">{art.artisticName}</span>
+                                <span className="text-[10px] text-stone-500 font-mono">({art.discipline})</span>
+                                <span className="text-[10px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 rounded">
+                                  ✓ Acuerdo mutuo
+                                </span>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <Button
+                                  size="sm"
+                                  type="button"
+                                  variant="outline"
+                                  className="h-6 px-2 text-[11px] gap-1 text-amber-900 border-amber-300 bg-amber-50 hover:bg-amber-100 font-medium"
+                                  onClick={() => setViewingArtist(art)}
+                                  title="Visualizar ficha y datos del intérprete"
+                                >
+                                  <Eye className="size-3 text-amber-800" />
+                                  Ver ficha
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  type="button"
+                                  variant="outline"
+                                  className="h-6 px-2 text-[11px] gap-1 text-stone-700 border-stone-300 bg-stone-50 hover:bg-stone-100 font-medium"
+                                  onClick={() => handleModifyArtistDirectly(art)}
+                                  title="Modificar datos del intérprete en el formulario completo"
+                                >
+                                  <Edit3 className="size-3 text-stone-600" />
+                                  Modificar
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  type="button"
+                                  variant="ghost"
+                                  className="h-6 px-1.5 text-[11px] text-rose-700 hover:bg-rose-50"
+                                  onClick={() => {
+                                    setRepSelectedArtistIds(repSelectedArtistIds.filter((id) => id !== art.id))
+                                    setRepArtistDetails((prev) => {
+                                      const next = { ...prev }
+                                      delete next[art.id]
+                                      return next
+                                    })
+                                  }}
+                                >
+                                  Desvincular
+                                </Button>
+                              </div>
                             </div>
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <Button
-                                size="sm"
-                                type="button"
-                                variant="outline"
-                                className="h-6 px-2 text-[11px] gap-1 text-amber-900 border-amber-300 bg-amber-50 hover:bg-amber-100 font-medium"
-                                onClick={() => setViewingArtist(art)}
-                                title="Visualizar ficha y datos del intérprete"
-                              >
-                                <Eye className="size-3 text-amber-800" />
-                                Ver ficha
-                              </Button>
-                              <Button
-                                size="sm"
-                                type="button"
-                                variant="outline"
-                                className="h-6 px-2 text-[11px] gap-1 text-stone-700 border-stone-300 bg-stone-50 hover:bg-stone-100 font-medium"
-                                onClick={() => handleModifyArtistDirectly(art)}
-                                title="Modificar datos del intérprete en el formulario completo"
-                              >
-                                <Edit3 className="size-3 text-stone-600" />
-                                Modificar
-                              </Button>
-                              <Button
-                                size="sm"
-                                type="button"
-                                variant="ghost"
-                                className="h-6 px-1.5 text-[11px] text-rose-700 hover:bg-rose-50"
-                                onClick={() => {
-                                  setRepSelectedArtistIds(repSelectedArtistIds.filter((id) => id !== art.id))
-                                }}
-                              >
-                                Desvincular
-                              </Button>
+
+                            <div className="grid grid-cols-1 gap-2 border-t border-stone-100 pt-2 sm:grid-cols-2">
+                              <div>
+                                <Label className="text-[11px] text-stone-600">
+                                  Comisión artista (%) · 0 = global ({globalComm}%) →{" "}
+                                  <strong className="text-amber-900">Efectiva: {effectiveComm}%</strong>
+                                </Label>
+                                <Input
+                                  type="number"
+                                  min={0}
+                                  max={50}
+                                  value={detail.commissionPercent}
+                                  onChange={(e) => {
+                                    const val = Math.max(0, Math.min(50, Number(e.target.value) || 0))
+                                    setRepArtistDetails((prev) => ({
+                                      ...prev,
+                                      [art.id]: {
+                                        ...detail,
+                                        commissionPercent: val,
+                                      },
+                                    }))
+                                  }}
+                                  className="h-7 text-xs bg-stone-50"
+                                />
+                              </div>
+                              <div>
+                                <Label className="text-[11px] text-stone-600">
+                                  Hablar dinero directo (soniqueteflamenco.com) →{" "}
+                                  <strong className="text-amber-900">
+                                    {effectiveMoney ? "Sí (S)" : "No (N)"}
+                                  </strong>
+                                </Label>
+                                <select
+                                  className="h-7 w-full rounded-md border border-stone-300 px-2 text-xs bg-stone-50"
+                                  value={
+                                    detail.canDiscussMoneyDirectly === null
+                                      ? ""
+                                      : detail.canDiscussMoneyDirectly
+                                        ? "S"
+                                        : "N"
+                                  }
+                                  onChange={(e) => {
+                                    const v = e.target.value
+                                    const parsed = v === "" ? null : v === "S"
+                                    setRepArtistDetails((prev) => ({
+                                      ...prev,
+                                      [art.id]: {
+                                        ...detail,
+                                        canDiscussMoneyDirectly: parsed,
+                                      },
+                                    }))
+                                  }}
+                                >
+                                  <option value="">
+                                    Heredar general ({repCanDiscussMoney ? "Sí (S)" : "No (N)"})
+                                  </option>
+                                  <option value="S">Sí (S) — Prevalece por artista</option>
+                                  <option value="N">No (N) — Prevalece por artista</option>
+                                </select>
+                              </div>
                             </div>
                           </div>
                         )
@@ -3541,6 +3696,13 @@ export function PromocionClient({
                         onClick={() => {
                           if (artistToAddId && !repSelectedArtistIds.includes(artistToAddId)) {
                             setRepSelectedArtistIds([...repSelectedArtistIds, artistToAddId])
+                            setRepArtistDetails((prev) => ({
+                              ...prev,
+                              [artistToAddId]: prev[artistToAddId] ?? {
+                                commissionPercent: 0,
+                                canDiscussMoneyDirectly: null,
+                              },
+                            }))
                             setArtistToAddId("")
                           }
                         }}
@@ -3604,11 +3766,20 @@ export function PromocionClient({
                         agencyName: repAgency,
                         roleKind: repRoleKind,
                         commissionPercent: Number(repCommission) || 15,
+                        canDiscussMoneyDirectly: repCanDiscussMoney,
                         phone: repPhone || null,
                         email: repEmail || null,
                         city: repCity,
                         notes: repNotes || null,
                         representedArtistIds: repSelectedArtistIds,
+                        artistAssignments: repSelectedArtistIds.map((artistId) => {
+                          const d = repArtistDetails[artistId]
+                          return {
+                            artistId,
+                            commissionPercent: d?.commissionPercent ?? 0,
+                            canDiscussMoneyDirectly: d?.canDiscussMoneyDirectly ?? null,
+                          }
+                        }),
                         mutualAgreementConfirmed: repMutualAgreement,
                       }
                       if (editingRepId) {

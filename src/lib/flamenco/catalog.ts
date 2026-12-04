@@ -494,3 +494,31 @@ export function buildConcertOfferTexts(params: {
     emailPreview,
   }
 }
+
+/**
+ * Resuelve la comisión efectiva de un representante para un artista concreto:
+ * si la comisión por artista es distinta de 0, prevalece sobre la global.
+ */
+export function resolveEffectiveCommissionPercent(
+  globalPercent: number,
+  artistPercent: number | null | undefined,
+): number {
+  if (artistPercent !== null && artistPercent !== undefined && artistPercent !== 0) {
+    return artistPercent
+  }
+  return globalPercent
+}
+
+/**
+ * Resuelve si soniqueteflamenco.com puede hablar directamente sobre dinero con el artista:
+ * si existe un valor explícito por artista (true/false), prevalece sobre el general del representante.
+ */
+export function resolveEffectiveCanDiscussMoney(
+  globalAllow: boolean,
+  artistAllow: boolean | null | undefined,
+): boolean {
+  if (artistAllow !== null && artistAllow !== undefined) {
+    return artistAllow
+  }
+  return globalAllow
+}

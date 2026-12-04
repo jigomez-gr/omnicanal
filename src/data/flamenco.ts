@@ -24,6 +24,7 @@ import {
   integrationSettings,
   paymentRecords,
   paymentSettings,
+  representativeArtists,
   representatives,
   resources,
   serviceResources,
@@ -127,12 +128,22 @@ const createRepresentativeSchema = z.object({
   agencyName: z.string().trim().max(160).optional().nullable(),
   roleKind: z.enum(["manager", "booking_agent", "apoderado", "productor"]).default("manager"),
   commissionPercent: z.number().int().min(0).max(50).default(15),
+  canDiscussMoneyDirectly: z.boolean().default(false),
   phone: z.string().trim().max(40).optional().nullable(),
   email: z.string().trim().email("Correo no válido.").optional().nullable().or(z.literal("")),
   websiteUrl: z.string().trim().max(300).optional().nullable(),
   city: z.string().trim().max(120).default("Madrid"),
   notes: z.string().trim().max(2000).optional().nullable(),
   representedArtistIds: z.array(z.string().uuid()).optional(),
+  artistAssignments: z
+    .array(
+      z.object({
+        artistId: z.string().uuid(),
+        commissionPercent: z.number().int().min(0).max(50).default(0),
+        canDiscussMoneyDirectly: z.boolean().nullable().default(null),
+      }),
+    )
+    .optional(),
   mutualAgreementConfirmed: z.boolean().default(true),
 })
 
@@ -767,6 +778,7 @@ export async function getFlamencoHubSnapshot(actor: Actor) {
     agentRows,
     detailMediaRows,
     artistMonthFeatureRows,
+    representativeArtistRows,
   ] = await Promise.all([
     db.select().from(artists).orderBy(desc(artists.createdAt)),
     db.select().from(representatives).orderBy(desc(representatives.createdAt)),
@@ -783,6 +795,7 @@ export async function getFlamencoHubSnapshot(actor: Actor) {
     db.select().from(agents).orderBy(desc(agents.updatedAt)).limit(5),
     db.select().from(artistWebMediaDetails).orderBy(asc(artistWebMediaDetails.orden), asc(artistWebMediaDetails.createdAt)),
     db.select().from(artistMonthFeatures).orderBy(desc(artistMonthFeatures.year), desc(artistMonthFeatures.month)),
+    db.select().from(representativeArtists),
   ])
 
   const vapiRow = vapiRowList[0]
@@ -810,6 +823,7 @@ export async function getFlamencoHubSnapshot(actor: Actor) {
     mediaAssets: mediaRows,
     webMediaDetails: detailMediaRows,
     artistMonthFeatures: artistMonthFeatureRows,
+    representativeArtists: representativeArtistRows,
     concertOffers: offerRows,
     digitalServices: digitalServiceRows,
     mediaCatalog: FLAMENCO_MEDIA_PIECES,
@@ -1088,6 +1102,47 @@ export async function deleteArtistMonthFeature(actor: Actor, id: string) {
   return { ok: true }
 }
 
+type RepArtistAssignment = {
+  artistId: string
+  commissionPercent: number
+  canDiscussMoneyDirectly: boolean | null
+}
+
+async function syncRepresentativeArtistDetails(
+  repId: string,
+  assignments: RepArtistAssignment[],
+  mutualAgreementConfirmed: boolean,
+) {
+  const now = new Date()
+  await db.delete(representativeArtists).where(eq(representativeArtists.representativeId, repId))
+
+  if (assignments.length === 0) return
+
+  const assignedIds = assignments.map((a) => a.artistId)
+  await db.delete(representativeArtists).where(inArray(representativeArtists.artistId, assignedIds))
+
+  await db.insert(representativeArtists).values(
+    assignments.map((a) => ({
+      representativeId: repId,
+      artistId: a.artistId,
+      commissionPercent: a.commissionPercent,
+      canDiscussMoneyDirectly: a.canDiscussMoneyDirectly,
+    })),
+  )
+
+  for (const artistId of assignedIds) {
+    await db
+      .update(artists)
+      .set({
+        representativeId: repId,
+        representativeAgreed: mutualAgreementConfirmed,
+        selfRepresented: false,
+        updatedAt: now,
+      })
+      .where(eq(artists.id, artistId))
+  }
+}
+
 export async function createFlamencoRepresentative(actor: Actor, rawInput: unknown) {
   assertCan(actor, PERMISSIONS.campaigns.manage)
   const input = parseInput(createRepresentativeSchema, rawInput)
@@ -1107,6 +1162,7 @@ export async function createFlamencoRepresentative(actor: Actor, rawInput: unkno
       agencyName: input.agencyName || null,
       roleKind: input.roleKind,
       commissionPercent: input.commissionPercent,
+      canDiscussMoneyDirectly: input.canDiscussMoneyDirectly,
       phone: input.phone || null,
       email: input.email || null,
       websiteUrl: input.websiteUrl || null,
@@ -1116,19 +1172,20 @@ export async function createFlamencoRepresentative(actor: Actor, rawInput: unkno
     })
     .returning()
 
-  if (input.representedArtistIds && input.representedArtistIds.length > 0) {
-    const now = new Date()
-    for (const artistId of input.representedArtistIds) {
-      await db
-        .update(artists)
-        .set({
-          representativeId: created.id,
-          representativeAgreed: input.mutualAgreementConfirmed,
-          selfRepresented: false,
-          updatedAt: now,
-        })
-        .where(eq(artists.id, artistId))
-    }
+  const assignments: RepArtistAssignment[] =
+    input.artistAssignments ??
+    (input.representedArtistIds ?? []).map((artistId) => ({
+      artistId,
+      commissionPercent: 0,
+      canDiscussMoneyDirectly: null,
+    }))
+
+  if (assignments.length > 0) {
+    await syncRepresentativeArtistDetails(
+      created.id,
+      assignments,
+      input.mutualAgreementConfirmed,
+    )
   }
 
   return created
@@ -3120,6 +3177,7 @@ export async function updateFlamencoRepresentative(actor: Actor, rawInput: unkno
       agencyName: input.agencyName || null,
       roleKind: input.roleKind,
       commissionPercent: input.commissionPercent,
+      canDiscussMoneyDirectly: input.canDiscussMoneyDirectly,
       phone: input.phone || null,
       email: input.email || null,
       websiteUrl: input.websiteUrl || null,
@@ -3132,14 +3190,22 @@ export async function updateFlamencoRepresentative(actor: Actor, rawInput: unkno
 
   if (!updated) throw new NotFoundError("Representante no encontrado.")
 
-  if (input.representedArtistIds !== undefined) {
+  if (input.artistAssignments !== undefined || input.representedArtistIds !== undefined) {
     const now = new Date()
+    const assignments: RepArtistAssignment[] =
+      input.artistAssignments ??
+      (input.representedArtistIds ?? []).map((artistId) => ({
+        artistId,
+        commissionPercent: 0,
+        canDiscussMoneyDirectly: null,
+      }))
+
     const currentAssigned = await db
       .select({ id: artists.id })
       .from(artists)
       .where(eq(artists.representativeId, input.id))
 
-    const nextIds = new Set(input.representedArtistIds)
+    const nextIds = new Set(assignments.map((a) => a.artistId))
 
     // Los que se quitan: pasan a representarse a sí mismos (auto-representación)
     for (const artist of currentAssigned) {
@@ -3157,18 +3223,11 @@ export async function updateFlamencoRepresentative(actor: Actor, rawInput: unkno
       }
     }
 
-    // Los que se asignan a este representante:
-    for (const artistId of input.representedArtistIds) {
-      await db
-        .update(artists)
-        .set({
-          representativeId: input.id,
-          selfRepresented: false,
-          representativeAgreed: input.mutualAgreementConfirmed,
-          updatedAt: now,
-        })
-        .where(eq(artists.id, artistId))
-    }
+    await syncRepresentativeArtistDetails(
+      input.id,
+      assignments,
+      input.mutualAgreementConfirmed,
+    )
   }
 
   return updated
