@@ -156,6 +156,7 @@ export function PromocionClient({
   const [searchReps, setSearchReps] = useState("")
   const [appliedRepsSearch, setAppliedRepsSearch] = useState<string | null>(null)
   const [searchVenues, setSearchVenues] = useState("")
+  const [appliedVenuesSearch, setAppliedVenuesSearch] = useState<string | null>(null)
   const [searchCatalogServices, setSearchCatalogServices] = useState("")
   const [searchConcerts, setSearchConcerts] = useState("")
   const [appliedConcertsSearch, setAppliedConcertsSearch] = useState<string | null>(null)
@@ -222,6 +223,7 @@ export function PromocionClient({
   const [isConcertModalOpen, setIsConcertModalOpen] = useState(false)
   const [isProvisionalModalOpen, setIsProvisionalModalOpen] = useState(false)
   const [isRepModalOpen, setIsRepModalOpen] = useState(false)
+  const [isVenueModalOpen, setIsVenueModalOpen] = useState(false)
   const [expandedRepIdForArtists, setExpandedRepIdForArtists] = useState<string | null>(null)
 
   // ─── Master/Detail: Artista del Mes (año, mes, urllandingartistames) ───
@@ -493,8 +495,9 @@ export function PromocionClient({
   }
 
   const filteredVenues = useMemo(() => {
+    if (appliedVenuesSearch === null) return []
     return snapshot.venues.filter((v) =>
-      matchesSearchQuery(searchVenues, [
+      matchesSearchQuery(appliedVenuesSearch, [
         v.name,
         v.city,
         v.kind,
@@ -504,7 +507,16 @@ export function PromocionClient({
         v.phone,
       ]),
     )
-  }, [snapshot.venues, searchVenues])
+  }, [snapshot.venues, appliedVenuesSearch])
+
+  function handleSearchVenues(query: string) {
+    setAppliedVenuesSearch(query)
+  }
+
+  function handleClearVenues() {
+    setSearchVenues("")
+    setAppliedVenuesSearch(null)
+  }
 
   const filteredCatalogServices = useMemo(() => {
     return snapshot.catalogServices.filter((s) => {
@@ -794,6 +806,7 @@ export function PromocionClient({
     setVenuePhone(v.phone ?? "")
     setVenueWeb(v.websiteUrl ?? "")
     setVenueNotes(v.notes ?? "")
+    setIsVenueModalOpen(true)
     setFeedback(`Editando sala/entidad «${v.name}».`)
   }
 
@@ -805,6 +818,12 @@ export function PromocionClient({
     setVenuePhone("")
     setVenueWeb("")
     setVenueNotes("")
+    setIsVenueModalOpen(false)
+  }
+
+  function openNewVenueModal() {
+    resetVenueForm()
+    setIsVenueModalOpen(true)
   }
 
   function loadCatalogServiceForEdit(s: Snapshot["catalogServices"][number]) {
@@ -4088,16 +4107,60 @@ export function PromocionClient({
             </div>
           )}
 
-          {/* ─── SUB-PESTAÑA b.3: SALAS, ATENEOS Y ADMÓN. (Búsqueda + Alta + Modificación + Baja) ─── */}
+          {/* ─── SUB-PESTAÑA b.3: SALAS, ATENEOS Y ADMÓN. (Diseño limpio: Buscar, Limpiar, Altas, Edición y Borrado) ─── */}
           {maintSubTab === "salas_ateneos" && (
-            <div className="grid gap-6 lg:grid-cols-12">
-              <div className="space-y-4 lg:col-span-7">
-                <SearchToolbar
-                  value={searchVenues}
-                  onChange={setSearchVenues}
-                  placeholder="Buscar sala, tablao, ateneo o ayuntamiento..."
-                  countLabel={`${filteredVenues.length} salas/entidades`}
-                />
+            <div className="space-y-4">
+              <SearchToolbar
+                value={searchVenues}
+                onChange={setSearchVenues}
+                onSearch={handleSearchVenues}
+                onClear={handleClearVenues}
+                canClear={searchVenues.length > 0 || appliedVenuesSearch !== null}
+                placeholder="Buscar sala, tablao, ateneo o ayuntamiento..."
+                countLabel={
+                  appliedVenuesSearch === null
+                    ? `0 de ${snapshot.venues.length} salas/entidades`
+                    : `${filteredVenues.length} de ${snapshot.venues.length} salas/entidades`
+                }
+                actionSlot={
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={!canManage}
+                    onClick={openNewVenueModal}
+                    className="bg-amber-800 text-white hover:bg-amber-900"
+                  >
+                    <Plus className="size-4" />
+                    Nueva Sala / Entidad
+                  </Button>
+                }
+              />
+
+              {appliedVenuesSearch === null ? (
+                <div className="rounded-xl border border-dashed bg-stone-50 p-6 text-center text-sm text-stone-600">
+                  Escribe un texto (por ejemplo nombre, tipo, ciudad o responsable) y pulsa{" "}
+                  <strong className="text-stone-900">Buscar</strong> para desplegar los resultados, o pulsa{" "}
+                  <strong className="text-stone-900">Buscar</strong> con el campo vacío para ver todas las salas/entidades.
+                </div>
+              ) : filteredVenues.length === 0 ? (
+                <div className="rounded-xl border border-dashed bg-stone-50 p-6 text-center text-sm text-stone-600">
+                  <p>
+                    No se encontraron salas o entidades que coincidan con{" "}
+                    <strong className="text-stone-900">«{appliedVenuesSearch.trim()}»</strong>.
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={handleClearVenues}
+                    className="mt-3"
+                  >
+                    Limpiar búsqueda
+                  </Button>
+                </div>
+              ) : null}
+
+              <div className="space-y-3">
 
                 {filteredVenues.map((v) => (
                   <div
@@ -4168,29 +4231,36 @@ export function PromocionClient({
                 ))}
               </div>
 
-              <div className="rounded-xl border bg-white p-5 shadow-xs space-y-3 lg:col-span-5">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-base font-bold text-stone-900">
-                    {editingVenueId
-                      ? "Modificar Sala / Ateneo / Admón."
-                      : "Alta de Sala, Ateneo o Ayuntamiento"}
-                  </h3>
-                  {editingVenueId && (
-                    <Button size="sm" variant="ghost" onClick={resetVenueForm}>
-                      <X className="mr-1 size-3.5" /> Cancelar
-                    </Button>
-                  )}
-                </div>
+              {/* Modal Alta / Modificación de Sala / Entidad */}
+              <Dialog
+                open={isVenueModalOpen}
+                onOpenChange={(open) => {
+                  if (!open) resetVenueForm()
+                  else setIsVenueModalOpen(true)
+                }}
+              >
+                <DialogContent className="w-[calc(100vw-1.5rem)] max-h-[90dvh] overflow-y-auto overflow-x-hidden p-4 sm:w-full sm:max-w-2xl sm:p-6 lg:max-w-4xl xl:max-w-5xl">
+                  <DialogHeader>
+                    <DialogTitle>
+                      {editingVenueId
+                        ? "Modificar Sala / Ateneo / Admón."
+                        : "Alta de Sala, Ateneo o Ayuntamiento"}
+                    </DialogTitle>
+                    <DialogDescription>
+                      Completa los datos de la sala o entidad programadora.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="min-w-0 space-y-4">
 
-                <div className="grid gap-2.5 sm:grid-cols-2">
-                  <div className="sm:col-span-2">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="sm:col-span-2 lg:col-span-2">
                     <Label>Nombre de la sala o entidad *</Label>
                     <Input value={venueName} onChange={(e) => setVenueName(e.target.value)} />
                   </div>
                   <div>
                     <Label>Tipo</Label>
                     <select
-                      className="w-full rounded-md border px-3 py-2 text-sm"
+                      className="w-full rounded-md border px-3 py-2 text-sm bg-white"
                       value={venueKind}
                       onChange={(e) => setVenueKind(e.target.value as VenueKind)}
                     >
@@ -4221,7 +4291,7 @@ export function PromocionClient({
                       onChange={(e) => setVenueBudget(e.target.value)}
                     />
                   </div>
-                  <div className="sm:col-span-2">
+                  <div className="sm:col-span-2 lg:col-span-1">
                     <Label>Responsable de Programación</Label>
                     <Input
                       value={venueProgrammer}
@@ -4236,7 +4306,7 @@ export function PromocionClient({
                     <Label>Teléfono</Label>
                     <Input value={venuePhone} onChange={(e) => setVenuePhone(e.target.value)} />
                   </div>
-                  <div className="sm:col-span-2">
+                  <div className="sm:col-span-2 lg:col-span-3">
                     <Label>Web oficial</Label>
                     <Input value={venueWeb} onChange={(e) => setVenueWeb(e.target.value)} />
                   </div>
@@ -4268,6 +4338,9 @@ export function PromocionClient({
                       } else {
                         await createVenueAction(payload)
                         setFeedback(`Sala «${venueName}» dada de alta.`)
+                        if (appliedVenuesSearch === null) {
+                          setAppliedVenuesSearch("")
+                        }
                       }
                       resetVenueForm()
                       router.refresh()
@@ -4276,7 +4349,14 @@ export function PromocionClient({
                 >
                   {editingVenueId ? "Guardar Cambios de Sala" : "Dar de Alta Sala / Entidad"}
                 </Button>
-              </div>
+                    <DialogFooter className="pt-2">
+                      <Button type="button" variant="outline" onClick={resetVenueForm}>
+                        Cancelar
+                      </Button>
+                    </DialogFooter>
+                  </div>
+                </DialogContent>
+              </Dialog>
             </div>
           )}
 
