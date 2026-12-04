@@ -93,6 +93,7 @@ import {
   createProvisionalBookingAction,
   createRepresentativeAction,
   createVenueAction,
+  createVenueContactAction,
   deleteArtistAction,
   deleteArtistDigitalServiceAction,
   deleteArtistMonthFeatureAction,
@@ -102,6 +103,7 @@ import {
   deleteMediaAssetAction,
   deleteRepresentativeAction,
   deleteVenueAction,
+  deleteVenueContactAction,
   evaluateEmailAutoBookingAction,
   evaluateMinAttendeesAction,
   generateFullMediaPackServerAction,
@@ -116,6 +118,7 @@ import {
   updateMediaAssetAction,
   updateRepresentativeAction,
   updateVenueAction,
+  updateVenueContactAction,
   updateWhatsappGatewayAction,
   upsertCatalogServiceAction,
 } from "../actions"
@@ -302,7 +305,11 @@ export function PromocionClient({
   const [editingVenueId, setEditingVenueId] = useState<string | null>(null)
   const [venueName, setVenueName] = useState("")
   const [venueKind, setVenueKind] = useState<VenueKind>("sala_flamenco")
+  const [venueCountryCode, setVenueCountryCode] = useState("ES")
+  const [venueCountryName, setVenueCountryName] = useState("España")
   const [venueCity, setVenueCity] = useState("Madrid")
+  const [venueStreetAddress, setVenueStreetAddress] = useState("")
+  const [venuePostalCode, setVenuePostalCode] = useState("")
   const [venueCapacity, setVenueCapacity] = useState("200")
   const [venueBudget, setVenueBudget] = useState("2400")
   const [venueProgrammer, setVenueProgrammer] = useState("")
@@ -310,6 +317,24 @@ export function PromocionClient({
   const [venuePhone, setVenuePhone] = useState("")
   const [venueWeb, setVenueWeb] = useState("")
   const [venueNotes, setVenueNotes] = useState("")
+  const [venueContactsDraft, setVenueContactsDraft] = useState<
+    Array<{
+      cargo: string
+      nombreApellidos: string
+      movil: string
+      email: string
+      textoLibre: string
+    }>
+  >([])
+  const [expandedVenueIdForContacts, setExpandedVenueIdForContacts] = useState<string | null>(null)
+  const [isVenueContactModalOpen, setIsVenueContactModalOpen] = useState(false)
+  const [editingVenueContactId, setEditingVenueContactId] = useState<string | null>(null)
+  const [vcVenueId, setVcVenueId] = useState("")
+  const [vcCargo, setVcCargo] = useState("")
+  const [vcNombreApellidos, setVcNombreApellidos] = useState("")
+  const [vcMovil, setVcMovil] = useState("")
+  const [vcEmail, setVcEmail] = useState("")
+  const [vcTextoLibre, setVcTextoLibre] = useState("")
 
   // ─── b.4) ABM Servicios y Actividades Unificados (Agenda + Landing + Agente Único) ───
   const [editingCatalogServiceId, setEditingCatalogServiceId] = useState<string | null>(null)
@@ -499,7 +524,11 @@ export function PromocionClient({
     return snapshot.venues.filter((v) =>
       matchesSearchQuery(appliedVenuesSearch, [
         v.name,
+        v.countryCode,
+        v.countryName,
         v.city,
+        v.streetAddress,
+        v.postalCode,
         v.kind,
         VENUE_KIND_LABELS[v.kind as VenueKind],
         v.programmerName,
@@ -798,7 +827,11 @@ export function PromocionClient({
     setEditingVenueId(v.id)
     setVenueName(v.name)
     setVenueKind((v.kind as VenueKind) || "sala_flamenco")
+    setVenueCountryCode(v.countryCode || "ES")
+    setVenueCountryName(v.countryName || getCountryNameByCode(v.countryCode))
     setVenueCity(v.city)
+    setVenueStreetAddress(v.streetAddress ?? v.address ?? "")
+    setVenuePostalCode(v.postalCode ?? "")
     setVenueCapacity(String(v.capacity))
     setVenueBudget(String(v.typicalBudgetEur))
     setVenueProgrammer(v.programmerName ?? "")
@@ -806,6 +839,17 @@ export function PromocionClient({
     setVenuePhone(v.phone ?? "")
     setVenueWeb(v.websiteUrl ?? "")
     setVenueNotes(v.notes ?? "")
+    setVenueContactsDraft(
+      (snapshot.venueContacts ?? [])
+        .filter((c) => c.venueId === v.id)
+        .map((c) => ({
+          cargo: c.cargo,
+          nombreApellidos: c.nombreApellidos,
+          movil: c.movil ?? "",
+          email: c.email ?? "",
+          textoLibre: c.textoLibre,
+        })),
+    )
     setIsVenueModalOpen(true)
     setFeedback(`Editando sala/entidad «${v.name}».`)
   }
@@ -813,17 +857,45 @@ export function PromocionClient({
   function resetVenueForm() {
     setEditingVenueId(null)
     setVenueName("")
+    setVenueCountryCode("ES")
+    setVenueCountryName("España")
+    setVenueCity("Madrid")
+    setVenueStreetAddress("")
+    setVenuePostalCode("")
     setVenueProgrammer("")
     setVenueEmail("")
     setVenuePhone("")
     setVenueWeb("")
     setVenueNotes("")
+    setVenueContactsDraft([])
     setIsVenueModalOpen(false)
   }
 
   function openNewVenueModal() {
     resetVenueForm()
     setIsVenueModalOpen(true)
+  }
+
+  function loadVenueContactForEdit(c: NonNullable<Snapshot["venueContacts"]>[number]) {
+    setEditingVenueContactId(c.id)
+    setVcVenueId(c.venueId)
+    setVcCargo(c.cargo)
+    setVcNombreApellidos(c.nombreApellidos)
+    setVcMovil(c.movil ?? "")
+    setVcEmail(c.email ?? "")
+    setVcTextoLibre(c.textoLibre)
+    setIsVenueContactModalOpen(true)
+  }
+
+  function resetVenueContactForm(venueId?: string) {
+    setEditingVenueContactId(null)
+    setVcVenueId(venueId ?? "")
+    setVcCargo("")
+    setVcNombreApellidos("")
+    setVcMovil("")
+    setVcEmail("")
+    setVcTextoLibre("")
+    setIsVenueContactModalOpen(false)
   }
 
   function loadCatalogServiceForEdit(s: Snapshot["catalogServices"][number]) {
@@ -4162,7 +4234,10 @@ export function PromocionClient({
 
               <div className="space-y-3">
 
-                {filteredVenues.map((v) => (
+                {filteredVenues.map((v) => {
+                  const venueContacts = (snapshot.venueContacts ?? []).filter((c) => c.venueId === v.id)
+                  const isVenueContactsExpanded = expandedVenueIdForContacts === v.id
+                  return (
                   <div
                     key={v.id}
                     className={`rounded-xl border bg-white p-4 shadow-xs ${
@@ -4180,11 +4255,29 @@ export function PromocionClient({
                           <Badge variant="outline">Presupuesto: {v.typicalBudgetEur} €</Badge>
                         </div>
                         <p className="mt-1 text-xs text-stone-500">
-                          {v.city} · Programación: {v.programmerName || "General"} ·{" "}
+                          {[
+                            v.streetAddress || v.address,
+                            v.postalCode,
+                            v.city,
+                            `${v.countryName || getCountryNameByCode(v.countryCode)} (${v.countryCode || "ES"})`,
+                          ]
+                            .filter(Boolean)
+                            .join(", ")}{" "}
+                          · Programación: {v.programmerName || "General"} ·{" "}
                           {v.email || "Sin email"} · {v.phone || "Sin tel."}
                         </p>
                       </div>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Button
+                          size="sm"
+                          variant={isVenueContactsExpanded ? "default" : "outline"}
+                          className="h-8 gap-1 text-xs"
+                          onClick={() =>
+                            setExpandedVenueIdForContacts(isVenueContactsExpanded ? null : v.id)
+                          }
+                        >
+                          <UserCheck className="size-3.5" /> Contactos ({venueContacts.length})
+                        </Button>
                         <Button
                           size="sm"
                           variant="outline"
@@ -4227,8 +4320,96 @@ export function PromocionClient({
                         </Button>
                       </div>
                     </div>
+
+                    {/* Desplegable Master / Detail: contactossalas */}
+                    {isVenueContactsExpanded && (
+                      <div className="mt-3 space-y-2.5 rounded-xl border border-amber-200 bg-amber-50/40 p-3.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <p className="text-xs font-bold text-amber-950">
+                            Contactos de la Sala (contactossalas) · {v.name}
+                          </p>
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="h-7 text-xs bg-amber-800 hover:bg-amber-900 text-white"
+                            disabled={!canManage}
+                            onClick={() => {
+                              resetVenueContactForm(v.id)
+                              setIsVenueContactModalOpen(true)
+                            }}
+                          >
+                            <Plus className="size-3 mr-1" /> Añadir contacto
+                          </Button>
+                        </div>
+                        {venueContacts.length === 0 ? (
+                          <div className="rounded-lg border border-dashed border-amber-200 bg-white p-3 text-center text-xs text-stone-500">
+                            Sin contactos registrados para esta sala. Pulsa «Añadir contacto» para crear uno.
+                          </div>
+                        ) : (
+                          <div className="overflow-x-auto rounded-lg border border-stone-200 bg-white">
+                            <table className="w-full text-left text-xs">
+                              <thead className="bg-stone-100 text-[11px] text-stone-600">
+                                <tr>
+                                  <th className="px-2.5 py-1.5 font-semibold">Cargo</th>
+                                  <th className="px-2.5 py-1.5 font-semibold">Nombre y apellidos</th>
+                                  <th className="px-2.5 py-1.5 font-semibold">Móvil</th>
+                                  <th className="px-2.5 py-1.5 font-semibold">Email</th>
+                                  <th className="px-2.5 py-1.5 font-semibold">Texto libre</th>
+                                  <th className="px-2.5 py-1.5 text-right font-semibold">Acciones</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-stone-100">
+                                {venueContacts.map((vc) => (
+                                  <tr key={vc.id} className="hover:bg-stone-50">
+                                    <td className="px-2.5 py-1.5 text-stone-700">{vc.cargo || "—"}</td>
+                                    <td className="px-2.5 py-1.5 font-semibold text-stone-900">
+                                      {vc.nombreApellidos}
+                                    </td>
+                                    <td className="px-2.5 py-1.5 text-stone-600">{vc.movil || "—"}</td>
+                                    <td className="px-2.5 py-1.5 text-stone-600">{vc.email || "—"}</td>
+                                    <td className="px-2.5 py-1.5 text-stone-600 max-w-[220px] truncate" title={vc.textoLibre}>
+                                      {vc.textoLibre || "—"}
+                                    </td>
+                                    <td className="px-2.5 py-1.5 text-right whitespace-nowrap">
+                                      <div className="inline-flex items-center gap-1">
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          variant="ghost"
+                                          className="h-6 px-2 text-[11px]"
+                                          onClick={() => loadVenueContactForEdit(vc)}
+                                        >
+                                          Editar
+                                        </Button>
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          variant="ghost"
+                                          className="h-6 px-2 text-[11px] text-rose-700 hover:bg-rose-50"
+                                          disabled={!canManage || isPending}
+                                          onClick={() => {
+                                            startTransition(async () => {
+                                              await deleteVenueContactAction(vc.id)
+                                              setFeedback(`Contacto «${vc.nombreApellidos}» eliminado.`)
+                                              router.refresh()
+                                            })
+                                          }}
+                                        >
+                                          Borrar
+                                        </Button>
+                                      </div>
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
-                ))}
+                  )
+                })}
               </div>
 
               {/* Modal Alta / Modificación de Sala / Entidad */}
@@ -4272,8 +4453,51 @@ export function PromocionClient({
                     </select>
                   </div>
                   <div>
+                    <Label>País normalizado (ISO)</Label>
+                    <select
+                      className="w-full rounded-md border px-3 py-2 text-sm bg-white"
+                      value={venueCountryCode}
+                      onChange={(e) => {
+                        const code = e.target.value
+                        setVenueCountryCode(code)
+                        setVenueCountryName(getCountryNameByCode(code))
+                      }}
+                    >
+                      {NORMALIZED_COUNTRIES.map((c) => (
+                        <option key={c.code} value={c.code}>
+                          {c.code} — {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <Label>País (descripción)</Label>
+                    <Input
+                      value={venueCountryName}
+                      onChange={(e) => setVenueCountryName(e.target.value)}
+                      placeholder="España"
+                    />
+                  </div>
+                  <div>
                     <Label>Ciudad</Label>
                     <Input value={venueCity} onChange={(e) => setVenueCity(e.target.value)} />
+                  </div>
+                  <div className="sm:col-span-2 lg:col-span-2">
+                    <Label>Calle y número</Label>
+                    <Input
+                      value={venueStreetAddress}
+                      onChange={(e) => setVenueStreetAddress(e.target.value)}
+                      placeholder="Ej. Calle de Echegaray, 14"
+                    />
+                  </div>
+                  <div>
+                    <Label>Código postal</Label>
+                    <Input
+                      value={venuePostalCode}
+                      onChange={(e) => setVenuePostalCode(e.target.value)}
+                      maxLength={20}
+                      placeholder="Ej. 28014"
+                    />
                   </div>
                   <div>
                     <Label>Aforo</Label>
@@ -4312,18 +4536,163 @@ export function PromocionClient({
                   </div>
                 </div>
 
+                {/* Master / Detail: Contactos de la Sala (contactossalas) */}
+                <div className="rounded-xl border border-amber-300 bg-amber-50/50 p-3.5 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Label className="text-xs font-bold text-amber-950">
+                      Contactos de la Sala (contactossalas) · ({venueContactsDraft.length})
+                    </Label>
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="h-7 text-xs bg-amber-800 hover:bg-amber-900 text-white"
+                      onClick={() =>
+                        setVenueContactsDraft((prev) => [
+                          ...prev,
+                          { cargo: "", nombreApellidos: "", movil: "", email: "", textoLibre: "" },
+                        ])
+                      }
+                    >
+                      <Plus className="size-3 mr-1" /> Añadir contacto
+                    </Button>
+                  </div>
+
+                  {venueContactsDraft.length === 0 ? (
+                    <p className="rounded-lg border border-dashed border-stone-300 bg-white p-2.5 text-center text-xs italic text-stone-500">
+                      Sin contactos en esta sala. Pulsa «Añadir contacto» para añadir uno.
+                    </p>
+                  ) : (
+                    <div className="overflow-x-auto rounded-lg border border-stone-200 bg-white">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-stone-100 text-[11px] text-stone-700">
+                          <tr>
+                            <th className="px-2 py-1.5 font-semibold">Cargo</th>
+                            <th className="px-2 py-1.5 font-semibold">Nombre y apellidos *</th>
+                            <th className="px-2 py-1.5 font-semibold">Móvil</th>
+                            <th className="px-2 py-1.5 font-semibold">Email</th>
+                            <th className="px-2 py-1.5 font-semibold">Texto libre</th>
+                            <th className="px-2 py-1.5 text-right font-semibold">Quitar</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-stone-100">
+                          {venueContactsDraft.map((row, idx) => (
+                            <tr key={idx} className="align-top">
+                              <td className="p-1.5 min-w-[120px]">
+                                <Input
+                                  value={row.cargo}
+                                  onChange={(e) => {
+                                    const val = e.target.value
+                                    setVenueContactsDraft((prev) =>
+                                      prev.map((item, i) => (i === idx ? { ...item, cargo: val } : item)),
+                                    )
+                                  }}
+                                  placeholder="Programador"
+                                  className="h-7 text-xs"
+                                />
+                              </td>
+                              <td className="p-1.5 min-w-[160px]">
+                                <Input
+                                  value={row.nombreApellidos}
+                                  onChange={(e) => {
+                                    const val = e.target.value
+                                    setVenueContactsDraft((prev) =>
+                                      prev.map((item, i) =>
+                                        i === idx ? { ...item, nombreApellidos: val } : item,
+                                      ),
+                                    )
+                                  }}
+                                  placeholder="Nombre y apellidos"
+                                  className="h-7 text-xs"
+                                />
+                              </td>
+                              <td className="p-1.5 min-w-[120px]">
+                                <Input
+                                  value={row.movil}
+                                  onChange={(e) => {
+                                    const val = e.target.value
+                                    setVenueContactsDraft((prev) =>
+                                      prev.map((item, i) => (i === idx ? { ...item, movil: val } : item)),
+                                    )
+                                  }}
+                                  placeholder="+34 6..."
+                                  className="h-7 text-xs"
+                                />
+                              </td>
+                              <td className="p-1.5 min-w-[160px]">
+                                <Input
+                                  value={row.email}
+                                  onChange={(e) => {
+                                    const val = e.target.value
+                                    setVenueContactsDraft((prev) =>
+                                      prev.map((item, i) => (i === idx ? { ...item, email: val } : item)),
+                                    )
+                                  }}
+                                  placeholder="correo@sala.es"
+                                  className="h-7 text-xs"
+                                />
+                              </td>
+                              <td className="p-1.5 min-w-[180px]">
+                                <Input
+                                  value={row.textoLibre}
+                                  onChange={(e) => {
+                                    const val = e.target.value
+                                    setVenueContactsDraft((prev) =>
+                                      prev.map((item, i) =>
+                                        i === idx ? { ...item, textoLibre: val } : item,
+                                      ),
+                                    )
+                                  }}
+                                  placeholder="Notas / observaciones"
+                                  className="h-7 text-xs"
+                                />
+                              </td>
+                              <td className="p-1.5 text-right">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-7 px-2 text-xs text-rose-700 hover:bg-rose-50"
+                                  onClick={() =>
+                                    setVenueContactsDraft((prev) => prev.filter((_, i) => i !== idx))
+                                  }
+                                >
+                                  <Trash2 className="size-3.5" />
+                                </Button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+
                 <Button
                   disabled={!canManage || isPending || !venueName.trim()}
                   className="w-full bg-amber-800 hover:bg-amber-900"
                   onClick={() => {
                     startTransition(async () => {
+                      const cleanContacts = venueContactsDraft
+                        .filter((c) => c.nombreApellidos.trim().length > 0)
+                        .map((c) => ({
+                          cargo: c.cargo.trim(),
+                          nombreApellidos: c.nombreApellidos.trim(),
+                          movil: c.movil.trim() || null,
+                          email: c.email.trim() || null,
+                          textoLibre: c.textoLibre.trim(),
+                        }))
                       const payload = {
                         id: editingVenueId ?? undefined,
                         name: venueName,
                         kind: venueKind,
+                        countryCode: venueCountryCode,
+                        countryName: venueCountryName || getCountryNameByCode(venueCountryCode),
+                        country: venueCountryName || getCountryNameByCode(venueCountryCode),
                         city: venueCity,
                         province: venueCity,
-                        country: "España",
+                        streetAddress: venueStreetAddress || null,
+                        address: venueStreetAddress || null,
+                        postalCode: venuePostalCode || null,
                         capacity: Number(venueCapacity) || 180,
                         typicalBudgetEur: Number(venueBudget) || 2200,
                         programmerName: venueProgrammer || null,
@@ -4331,6 +4700,7 @@ export function PromocionClient({
                         phone: venuePhone || null,
                         websiteUrl: venueWeb || null,
                         notes: venueNotes || null,
+                        contacts: cleanContacts,
                       }
                       if (editingVenueId) {
                         await updateVenueAction(payload)
@@ -4352,6 +4722,113 @@ export function PromocionClient({
                     <DialogFooter className="pt-2">
                       <Button type="button" variant="outline" onClick={resetVenueForm}>
                         Cancelar
+                      </Button>
+                    </DialogFooter>
+                  </div>
+                </DialogContent>
+              </Dialog>
+
+              {/* Modal individual de contacto de sala (contactossalas) */}
+              <Dialog
+                open={isVenueContactModalOpen}
+                onOpenChange={(open) => {
+                  if (!open) resetVenueContactForm(vcVenueId)
+                  else setIsVenueContactModalOpen(true)
+                }}
+              >
+                <DialogContent className="w-[calc(100vw-1.5rem)] max-h-[90dvh] overflow-y-auto overflow-x-hidden p-4 sm:w-full sm:max-w-xl sm:p-6">
+                  <DialogHeader>
+                    <DialogTitle>
+                      {editingVenueContactId ? "Editar Contacto de Sala" : "Añadir Contacto de Sala"}
+                    </DialogTitle>
+                    <DialogDescription>
+                      Registro de detalle en la tabla contactossalas.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="min-w-0 space-y-3">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div>
+                        <Label>Cargo</Label>
+                        <Input
+                          value={vcCargo}
+                          onChange={(e) => setVcCargo(e.target.value)}
+                          placeholder="Ej. Director artístico / Programador"
+                        />
+                      </div>
+                      <div>
+                        <Label>Nombre y apellidos *</Label>
+                        <Input
+                          value={vcNombreApellidos}
+                          onChange={(e) => setVcNombreApellidos(e.target.value)}
+                          placeholder="Ej. Laura Gómez Pérez"
+                        />
+                      </div>
+                      <div>
+                        <Label>Móvil</Label>
+                        <Input
+                          value={vcMovil}
+                          onChange={(e) => setVcMovil(e.target.value)}
+                          placeholder="+34 6..."
+                        />
+                      </div>
+                      <div>
+                        <Label>Email</Label>
+                        <Input
+                          value={vcEmail}
+                          onChange={(e) => setVcEmail(e.target.value)}
+                          placeholder="contacto@sala.es"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <Label>Texto libre</Label>
+                        <Textarea
+                          rows={3}
+                          value={vcTextoLibre}
+                          onChange={(e) => setVcTextoLibre(e.target.value)}
+                          placeholder="Notas, horarios preferidos, observaciones..."
+                        />
+                      </div>
+                    </div>
+                    <DialogFooter className="pt-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => resetVenueContactForm(vcVenueId)}
+                      >
+                        Cancelar
+                      </Button>
+                      <Button
+                        disabled={!canManage || isPending || !vcNombreApellidos.trim() || !vcVenueId}
+                        className="bg-amber-800 hover:bg-amber-900 text-white"
+                        onClick={() => {
+                          startTransition(async () => {
+                            if (editingVenueContactId) {
+                              await updateVenueContactAction({
+                                id: editingVenueContactId,
+                                cargo: vcCargo.trim(),
+                                nombreApellidos: vcNombreApellidos.trim(),
+                                movil: vcMovil.trim() || null,
+                                email: vcEmail.trim() || null,
+                                textoLibre: vcTextoLibre.trim(),
+                              })
+                              setFeedback(`Contacto «${vcNombreApellidos}» actualizado.`)
+                            } else {
+                              await createVenueContactAction({
+                                venueId: vcVenueId,
+                                cargo: vcCargo.trim(),
+                                nombreApellidos: vcNombreApellidos.trim(),
+                                movil: vcMovil.trim() || null,
+                                email: vcEmail.trim() || null,
+                                textoLibre: vcTextoLibre.trim(),
+                              })
+                              setFeedback(`Contacto «${vcNombreApellidos}» añadido a la sala.`)
+                            }
+                            resetVenueContactForm(vcVenueId)
+                            router.refresh()
+                          })
+                        }}
+                      >
+                        {editingVenueContactId ? "Guardar Cambios" : "Guardar Contacto"}
                       </Button>
                     </DialogFooter>
                   </div>

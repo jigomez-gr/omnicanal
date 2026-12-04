@@ -169,6 +169,13 @@
       "when": 1796346000000,
       "tag": "0023_representative_artists_mutual_agreement",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796368200000,
+      "tag": "0024_venues_address_and_contactossalas",
+      "breakpoints": true
     }
   ]
 }

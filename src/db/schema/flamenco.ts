@@ -84,7 +84,11 @@ export const venues = pgTable(
     city: text("city").notNull().default("Madrid"),
     province: text("province").notNull().default("Madrid"),
     country: text("country").notNull().default("España"),
+    countryCode: varchar("country_code", { length: 2 }).notNull().default("ES"),
+    countryName: text("country_name").notNull().default("España"),
     address: text("address"),
+    streetAddress: text("street_address"),
+    postalCode: varchar("postal_code", { length: 20 }),
     capacity: integer("capacity").notNull().default(180),
     typicalBudgetEur: integer("typical_budget_eur").notNull().default(2200),
     programmerName: text("programmer_name"),
@@ -489,4 +493,21 @@ export const representativeArtists = pgTable(
     index("representative_artists_rep_idx").on(t.representativeId),
     index("representative_artists_artist_idx").on(t.artistId),
   ],
+).enableRLS()
+
+export const contactossalas = pgTable(
+  "contactossalas",
+  {
+    id: id(),
+    venueId: text("venue_id")
+      .notNull()
+      .references(() => venues.id, { onDelete: "cascade" }),
+    cargo: text("cargo").notNull().default(""),
+    nombreApellidos: text("nombre_apellidos").notNull(),
+    movil: text("movil"),
+    email: text("email"),
+    textoLibre: text("texto_libre").notNull().default(""),
+    ...timestamps(),
+  },
+  (t) => [index("contactossalas_venue_idx").on(t.venueId)],
 ).enableRLS()

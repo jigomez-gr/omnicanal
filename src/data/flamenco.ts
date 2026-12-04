@@ -18,6 +18,7 @@ import {
   concerts,
   contactIdentities,
   contacts,
+  contactossalas,
   contracts,
   eventProvisionalBookings,
   flamencoMediaAssets,
@@ -175,7 +176,11 @@ const createVenueSchema = z.object({
   city: z.string().trim().max(120).default("Madrid"),
   province: z.string().trim().max(120).default("Madrid"),
   country: z.string().trim().max(80).default("España"),
+  countryCode: z.string().trim().toUpperCase().min(2).max(2).default("ES"),
+  countryName: z.string().trim().max(120).optional(),
   address: z.string().trim().max(260).optional().nullable(),
+  streetAddress: z.string().trim().max(260).optional().nullable(),
+  postalCode: z.string().trim().max(20).optional().nullable(),
   capacity: z.number().int().min(10).max(100_000).default(180),
   typicalBudgetEur: z.number().int().min(0).max(500_000).default(2200),
   programmerName: z.string().trim().max(160).optional().nullable(),
@@ -185,6 +190,17 @@ const createVenueSchema = z.object({
   instagramHandle: z.string().trim().max(120).optional().nullable(),
   technicalEquipment: z.string().trim().max(2000).optional().nullable(),
   notes: z.string().trim().max(2000).optional().nullable(),
+  contacts: z
+    .array(
+      z.object({
+        cargo: z.string().trim().max(120).default(""),
+        nombreApellidos: z.string().trim().min(1, "El nombre y apellidos es obligatorio.").max(180),
+        movil: z.string().trim().max(40).optional().nullable(),
+        email: z.string().trim().email("Correo no válido.").optional().nullable().or(z.literal("")),
+        textoLibre: z.string().trim().max(2000).default(""),
+      }),
+    )
+    .optional(),
 })
 
 const createConcertSchema = z.object({
@@ -789,6 +805,7 @@ export async function getFlamencoHubSnapshot(actor: Actor) {
     detailMediaRows,
     artistMonthFeatureRows,
     representativeArtistRows,
+    venueContactRows,
   ] = await Promise.all([
     db.select().from(artists).orderBy(desc(artists.createdAt)),
     db.select().from(representatives).orderBy(desc(representatives.createdAt)),
@@ -806,6 +823,7 @@ export async function getFlamencoHubSnapshot(actor: Actor) {
     db.select().from(artistWebMediaDetails).orderBy(asc(artistWebMediaDetails.orden), asc(artistWebMediaDetails.createdAt)),
     db.select().from(artistMonthFeatures).orderBy(desc(artistMonthFeatures.year), desc(artistMonthFeatures.month)),
     db.select().from(representativeArtists),
+    db.select().from(contactossalas).orderBy(asc(contactossalas.createdAt)),
   ])
 
   const vapiRow = vapiRowList[0]
@@ -834,6 +852,7 @@ export async function getFlamencoHubSnapshot(actor: Actor) {
     webMediaDetails: detailMediaRows,
     artistMonthFeatures: artistMonthFeatureRows,
     representativeArtists: representativeArtistRows,
+    venueContacts: venueContactRows,
     concertOffers: offerRows,
     digitalServices: digitalServiceRows,
     mediaCatalog: FLAMENCO_MEDIA_PIECES,
@@ -1207,6 +1226,29 @@ export async function createFlamencoRepresentative(actor: Actor, rawInput: unkno
   return created
 }
 
+type VenueContactInput = {
+  cargo: string
+  nombreApellidos: string
+  movil?: string | null
+  email?: string | null
+  textoLibre: string
+}
+
+async function syncVenueContacts(venueId: string, items: VenueContactInput[]) {
+  await db.delete(contactossalas).where(eq(contactossalas.venueId, venueId))
+  if (items.length === 0) return
+  await db.insert(contactossalas).values(
+    items.map((item) => ({
+      venueId,
+      cargo: item.cargo || "",
+      nombreApellidos: item.nombreApellidos,
+      movil: item.movil || null,
+      email: item.email || null,
+      textoLibre: item.textoLibre || "",
+    })),
+  )
+}
+
 export async function createFlamencoVenue(actor: Actor, rawInput: unknown) {
   assertCan(actor, PERMISSIONS.campaigns.manage)
   const input = parseInput(createVenueSchema, rawInput)
@@ -1219,6 +1261,8 @@ export async function createFlamencoVenue(actor: Actor, rawInput: unknown) {
     notes: `Sala ${input.kind} en ${input.city}`,
   })
 
+  const resolvedCountryName = input.countryName || getCountryNameByCode(input.countryCode)
+
   const [created] = await db
     .insert(venues)
     .values({
@@ -1226,8 +1270,12 @@ export async function createFlamencoVenue(actor: Actor, rawInput: unknown) {
       kind: input.kind as VenueKind,
       city: input.city,
       province: input.province,
-      country: input.country,
-      address: input.address || null,
+      country: resolvedCountryName || input.country,
+      countryCode: input.countryCode,
+      countryName: resolvedCountryName,
+      address: input.streetAddress || input.address || null,
+      streetAddress: input.streetAddress || input.address || null,
+      postalCode: input.postalCode || null,
       capacity: input.capacity,
       typicalBudgetEur: input.typicalBudgetEur,
       programmerName: input.programmerName || null,
@@ -1240,6 +1288,10 @@ export async function createFlamencoVenue(actor: Actor, rawInput: unknown) {
       contactId,
     })
     .returning()
+
+  if (input.contacts && input.contacts.length > 0) {
+    await syncVenueContacts(created.id, input.contacts)
+  }
 
   return created
 }
@@ -3330,6 +3382,8 @@ export async function updateFlamencoVenue(actor: Actor, rawInput: unknown) {
   assertCan(actor, PERMISSIONS.campaigns.manage)
   const input = parseInput(updateVenueSchema, rawInput)
 
+  const resolvedCountryName = input.countryName || getCountryNameByCode(input.countryCode)
+
   const [updated] = await db
     .update(venues)
     .set({
@@ -3337,8 +3391,12 @@ export async function updateFlamencoVenue(actor: Actor, rawInput: unknown) {
       kind: input.kind as VenueKind,
       city: input.city,
       province: input.province,
-      country: input.country,
-      address: input.address || null,
+      country: resolvedCountryName || input.country,
+      countryCode: input.countryCode,
+      countryName: resolvedCountryName,
+      address: input.streetAddress || input.address || null,
+      streetAddress: input.streetAddress || input.address || null,
+      postalCode: input.postalCode || null,
       capacity: input.capacity,
       typicalBudgetEur: input.typicalBudgetEur,
       programmerName: input.programmerName || null,
@@ -3354,8 +3412,69 @@ export async function updateFlamencoVenue(actor: Actor, rawInput: unknown) {
     .returning()
 
   if (!updated) throw new NotFoundError("Sala o entidad no encontrada.")
+  if (input.contacts !== undefined) {
+    await syncVenueContacts(updated.id, input.contacts)
+  }
   await ensureUnifiedServicesAndSingleAgent().catch(() => {})
   return updated
+}
+
+const createVenueContactSchema = z.object({
+  venueId: z.string().uuid("Debes indicar una sala o entidad."),
+  cargo: z.string().trim().max(120).default(""),
+  nombreApellidos: z.string().trim().min(1, "El nombre y apellidos es obligatorio.").max(180),
+  movil: z.string().trim().max(40).optional().nullable(),
+  email: z.string().trim().email("Correo no válido.").optional().nullable().or(z.literal("")),
+  textoLibre: z.string().trim().max(2000).default(""),
+})
+
+const updateVenueContactSchema = createVenueContactSchema
+  .omit({ venueId: true })
+  .partial()
+  .extend({
+    id: z.string().uuid(),
+  })
+
+export async function createVenueContact(actor: Actor, rawInput: unknown) {
+  assertCan(actor, PERMISSIONS.campaigns.manage)
+  const input = parseInput(createVenueContactSchema, rawInput)
+  const [created] = await db
+    .insert(contactossalas)
+    .values({
+      venueId: input.venueId,
+      cargo: input.cargo,
+      nombreApellidos: input.nombreApellidos,
+      movil: input.movil || null,
+      email: input.email || null,
+      textoLibre: input.textoLibre,
+    })
+    .returning()
+  return created
+}
+
+export async function updateVenueContact(actor: Actor, rawInput: unknown) {
+  assertCan(actor, PERMISSIONS.campaigns.manage)
+  const input = parseInput(updateVenueContactSchema, rawInput)
+  const patch: Record<string, unknown> = { updatedAt: new Date() }
+  if (input.cargo !== undefined) patch.cargo = input.cargo
+  if (input.nombreApellidos !== undefined) patch.nombreApellidos = input.nombreApellidos
+  if (input.movil !== undefined) patch.movil = input.movil || null
+  if (input.email !== undefined) patch.email = input.email || null
+  if (input.textoLibre !== undefined) patch.textoLibre = input.textoLibre
+
+  const [updated] = await db
+    .update(contactossalas)
+    .set(patch)
+    .where(eq(contactossalas.id, input.id))
+    .returning()
+  if (!updated) throw new NotFoundError("Contacto de sala no encontrado.")
+  return updated
+}
+
+export async function deleteVenueContact(actor: Actor, id: string) {
+  assertCan(actor, PERMISSIONS.campaigns.manage)
+  await db.delete(contactossalas).where(eq(contactossalas.id, id))
+  return { ok: true }
 }
 
 export async function deleteFlamencoVenue(actor: Actor, venueId: string) {

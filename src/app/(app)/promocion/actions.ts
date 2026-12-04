@@ -14,6 +14,7 @@ import {
   createFlamencoMediaAsset,
   createFlamencoRepresentative,
   createFlamencoVenue,
+  createVenueContact,
   deleteArtistDigitalService,
   deleteArtistMonthFeature,
   deleteArtistWebMediaDetail,
@@ -23,6 +24,7 @@ import {
   deleteFlamencoRepresentative,
   deleteFlamencoVenue,
   deleteUnifiedCatalogService,
+  deleteVenueContact,
   evaluateEventMinAttendeesCancellation,
   evaluateInboundEmailForAutoBooking,
   generateFullMediaPackAction,
@@ -37,6 +39,7 @@ import {
   updateFlamencoMediaAsset,
   updateFlamencoRepresentative,
   updateFlamencoVenue,
+  updateVenueContact,
   updateWhatsappEvolutionGateway,
   upsertUnifiedCatalogService,
 } from "@/data/flamenco"
@@ -319,6 +322,27 @@ export async function updateArtistMonthFeatureAction(input: unknown) {
 export async function deleteArtistMonthFeatureAction(id: string) {
   const actor = await requireActor()
   const res = await deleteArtistMonthFeature(actor, id)
+  revalidatePath("/promocion")
+  return res
+}
+
+export async function createVenueContactAction(input: unknown) {
+  const actor = await requireActor()
+  const res = await createVenueContact(actor, input)
+  revalidatePath("/promocion")
+  return res
+}
+
+export async function updateVenueContactAction(input: unknown) {
+  const actor = await requireActor()
+  const res = await updateVenueContact(actor, input)
+  revalidatePath("/promocion")
+  return res
+}
+
+export async function deleteVenueContactAction(id: string) {
+  const actor = await requireActor()
+  const res = await deleteVenueContact(actor, id)
   revalidatePath("/promocion")
   return res
 }

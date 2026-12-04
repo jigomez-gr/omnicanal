@@ -26,9 +26,11 @@ import {
   createFlamencoMediaAsset,
   createFlamencoRepresentative,
   createFlamencoVenue,
+  createVenueContact,
   deleteArtistMonthFeature,
   deleteArtistWebMediaDetail,
   deleteFlamencoRepresentative,
+  deleteVenueContact,
   evaluateEventMinAttendeesCancellation,
   getCalcomConfig,
   getFlamencoHubSnapshot,
@@ -48,6 +50,7 @@ import {
   updateFlamencoRepresentative,
   updatePaymentConfig,
   updateVapiAndZadarmaConfig,
+  updateVenueContact,
 } from "./flamenco"
 
 let owner: TestUser
@@ -858,5 +861,58 @@ describe("Agencia de Promoción Flamenca, Cal.com, Stripe y VAPI/Zadarma", () =>
     expect(resolveEffectiveCommissionPercent(rep.commissionPercent, detailB.commissionPercent)).toBe(15)
     expect(resolveEffectiveCanDiscussMoney(rep.canDiscussMoneyDirectly, detailB.canDiscussMoneyDirectly)).toBe(false)
     expect(detailB.mutualAgreementConfirmed).toBe(false)
+  })
+
+  it("[FLA-SAL-01] gestiona dirección con país en salas y master/detail contactossalas", async () => {
+    const venue = await createFlamencoVenue(owner.actor, {
+      name: "Tablao Cardamomo",
+      kind: "tablao",
+      countryCode: "ES",
+      city: "Madrid",
+      streetAddress: "Calle de Echegaray, 15",
+      postalCode: "28014",
+      contacts: [
+        {
+          cargo: "Director Artístico",
+          nombreApellidos: "Carlos Méndez",
+          movil: "+34 611 222 333",
+          email: "carlos@cardamomo.es",
+          textoLibre: "Atiende mañanas",
+        },
+      ],
+    })
+
+    expect(venue.countryCode).toBe("ES")
+    expect(venue.countryName).toBe("España")
+    expect(venue.streetAddress).toBe("Calle de Echegaray, 15")
+    expect(venue.postalCode).toBe("28014")
+
+    let snapshot = await getFlamencoHubSnapshot(viewer.actor)
+    let contacts = snapshot.venueContacts.filter((c) => c.venueId === venue.id)
+    expect(contacts.length).toBe(1)
+    expect(contacts[0].cargo).toBe("Director Artístico")
+    expect(contacts[0].nombreApellidos).toBe("Carlos Méndez")
+    expect(contacts[0].textoLibre).toBe("Atiende mañanas")
+
+    const extra = await createVenueContact(owner.actor, {
+      venueId: venue.id,
+      cargo: "Producción",
+      nombreApellidos: "Ana Ruiz",
+      movil: "+34 699 888 777",
+      email: "ana@cardamomo.es",
+      textoLibre: "Contacto técnico sonido",
+    })
+    expect(extra.nombreApellidos).toBe("Ana Ruiz")
+
+    const updatedExtra = await updateVenueContact(owner.actor, {
+      id: extra.id,
+      cargo: "Jefa de Producción",
+    })
+    expect(updatedExtra.cargo).toBe("Jefa de Producción")
+
+    await deleteVenueContact(owner.actor, extra.id)
+    snapshot = await getFlamencoHubSnapshot(viewer.actor)
+    contacts = snapshot.venueContacts.filter((c) => c.venueId === venue.id)
+    expect(contacts.length).toBe(1)
   })
 })
