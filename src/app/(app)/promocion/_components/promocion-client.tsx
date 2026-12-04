@@ -222,6 +222,7 @@ export function PromocionClient({
   const [isConcertModalOpen, setIsConcertModalOpen] = useState(false)
   const [isProvisionalModalOpen, setIsProvisionalModalOpen] = useState(false)
   const [isRepModalOpen, setIsRepModalOpen] = useState(false)
+  const [expandedRepIdForArtists, setExpandedRepIdForArtists] = useState<string | null>(null)
 
   // ─── Master/Detail: Artista del Mes (año, mes, urllandingartistames) ───
   const [editingMonthFeatureId, setEditingMonthFeatureId] = useState<string | null>(null)
@@ -3420,21 +3421,126 @@ export function PromocionClient({
                       </div>
                     </div>
 
-                    {/* Artistas representados por este representante */}
+                    {/* Tabla Master / Detail: Artistas representados por este representante */}
                     {(() => {
                       const repArtists = snapshot.artists.filter((a) => a.representativeId === rep.id)
+                      const isRepArtistsExpanded = expandedRepIdForArtists === rep.id
                       return (
-                        <div className="mt-2.5 rounded-lg bg-stone-50 border border-stone-200/80 p-2.5">
-                          <div className="flex items-center justify-between text-xs">
+                        <div className="mt-2.5 rounded-lg bg-stone-50 border border-stone-200/80 p-2.5 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                             <span className="font-semibold text-stone-800 flex items-center gap-1.5">
                               <Guitar className="size-3.5 text-amber-800" />
                               Artistas que representa ({repArtists.length}):
                             </span>
+                            {repArtists.length > 0 && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant={isRepArtistsExpanded ? "default" : "outline"}
+                                className="h-7 px-2.5 text-[11px] gap-1"
+                                onClick={() =>
+                                  setExpandedRepIdForArtists(isRepArtistsExpanded ? null : rep.id)
+                                }
+                              >
+                                <Eye className="size-3" />
+                                {isRepArtistsExpanded
+                                  ? "Ocultar tabla detalle"
+                                  : `Ver tabla detalle (${repArtists.length})`}
+                              </Button>
+                            )}
                           </div>
                           {repArtists.length === 0 ? (
                             <p className="mt-1 text-[11px] italic text-stone-400">
                               Actualmente no representa a ningún artista (disponible).
                             </p>
+                          ) : isRepArtistsExpanded ? (
+                            <div className="overflow-x-auto rounded-lg border border-stone-200 bg-white">
+                              <table className="w-full text-left text-xs">
+                                <thead className="bg-stone-100 text-[11px] text-stone-600">
+                                  <tr>
+                                    <th className="px-2.5 py-1.5 font-semibold">Intérprete</th>
+                                    <th className="px-2.5 py-1.5 font-semibold">Disciplina</th>
+                                    <th className="px-2.5 py-1.5 font-semibold">Ubicación</th>
+                                    <th className="px-2.5 py-1.5 font-semibold">Comisión</th>
+                                    <th className="px-2.5 py-1.5 font-semibold">Dinero directo</th>
+                                    <th className="px-2.5 py-1.5 text-right font-semibold">Acciones</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-stone-100">
+                                  {repArtists.map((art) => {
+                                    const detail = (snapshot.representativeArtists ?? []).find(
+                                      (ra) => ra.representativeId === rep.id && ra.artistId === art.id,
+                                    )
+                                    const effectiveCommission = resolveEffectiveCommissionPercent(
+                                      rep.commissionPercent,
+                                      detail?.commissionPercent,
+                                    )
+                                    const effectiveMoney = resolveEffectiveCanDiscussMoney(
+                                      Boolean(rep.canDiscussMoneyDirectly),
+                                      detail?.canDiscussMoneyDirectly,
+                                    )
+                                    const hasCustomCommission =
+                                      detail?.commissionPercent !== undefined &&
+                                      detail.commissionPercent !== 0
+                                    const hasCustomMoney =
+                                      detail?.canDiscussMoneyDirectly !== null &&
+                                      detail?.canDiscussMoneyDirectly !== undefined
+                                    return (
+                                      <tr key={art.id} className="hover:bg-stone-50">
+                                        <td className="px-2.5 py-1.5 font-semibold text-stone-900">
+                                          {art.artisticName}
+                                        </td>
+                                        <td className="px-2.5 py-1.5 text-stone-600">{art.discipline}</td>
+                                        <td className="px-2.5 py-1.5 text-stone-600">
+                                          {art.city} ({art.countryCode || "ES"})
+                                        </td>
+                                        <td className="px-2.5 py-1.5">
+                                          <Badge className="bg-amber-100 text-amber-900 text-[10px]">
+                                            {effectiveCommission}%
+                                            {hasCustomCommission ? " (artista)" : " (global)"}
+                                          </Badge>
+                                        </td>
+                                        <td className="px-2.5 py-1.5">
+                                          <Badge
+                                            variant="outline"
+                                            className={`text-[10px] ${
+                                              effectiveMoney
+                                                ? "border-emerald-300 bg-emerald-50 text-emerald-900"
+                                                : "border-stone-300 bg-stone-50 text-stone-700"
+                                            }`}
+                                          >
+                                            {effectiveMoney ? "Sí (S)" : "No (N)"}
+                                            {hasCustomMoney ? " (artista)" : " (general)"}
+                                          </Badge>
+                                        </td>
+                                        <td className="px-2.5 py-1.5 text-right">
+                                          <div className="inline-flex items-center gap-1">
+                                            <Button
+                                              type="button"
+                                              size="sm"
+                                              variant="outline"
+                                              className="h-6 px-2 text-[11px]"
+                                              onClick={() => setViewingArtist(art)}
+                                            >
+                                              Ver ficha
+                                            </Button>
+                                            <Button
+                                              type="button"
+                                              size="sm"
+                                              variant="outline"
+                                              className="h-6 px-2 text-[11px]"
+                                              onClick={() => handleModifyArtistDirectly(art)}
+                                            >
+                                              Editar
+                                            </Button>
+                                          </div>
+                                        </td>
+                                      </tr>
+                                    )
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
                           ) : (
                             <div className="mt-1.5 flex flex-wrap gap-1.5">
                               {repArtists.map((art) => {
@@ -3643,147 +3749,148 @@ export function PromocionClient({
                     </span>
                   </div>
 
-                  {/* Lista de artistas asignados a este representante */}
+                  {/* Tabla Master/Detail completa de artistas asignados */}
                   {repSelectedArtistIds.length === 0 ? (
                     <p className="text-xs italic text-stone-500 bg-white p-2.5 rounded-lg border border-dashed border-stone-300 text-center">
                       Ningún artista asignado actualmente a este representante.
                     </p>
                   ) : (
-                    <div className="space-y-1.5 max-h-48 overflow-y-auto">
-                      {repSelectedArtistIds.map((artId) => {
-                        const art = snapshot.artists.find((a) => a.id === artId)
-                        if (!art) return null
-                        const detail = repArtistDetails[art.id] ?? {
-                          commissionPercent: 0,
-                          canDiscussMoneyDirectly: null,
-                        }
-                        const globalComm = Number(repCommission) || 15
-                        const effectiveComm = resolveEffectiveCommissionPercent(
-                          globalComm,
-                          detail.commissionPercent,
-                        )
-                        const effectiveMoney = resolveEffectiveCanDiscussMoney(
-                          repCanDiscussMoney,
-                          detail.canDiscussMoneyDirectly,
-                        )
-                        return (
-                          <div
-                            key={art.id}
-                            className="space-y-2 rounded-lg border border-stone-200 bg-white p-2.5 text-xs shadow-2xs"
-                          >
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                                <span className="font-bold text-stone-900">{art.artisticName}</span>
-                                <span className="text-[10px] text-stone-500 font-mono">({art.discipline})</span>
-                                <span className="text-[10px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 rounded">
-                                  ✓ Acuerdo mutuo
-                                </span>
-                              </div>
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <Button
-                                  size="sm"
-                                  type="button"
-                                  variant="outline"
-                                  className="h-6 px-2 text-[11px] gap-1 text-amber-900 border-amber-300 bg-amber-50 hover:bg-amber-100 font-medium"
-                                  onClick={() => setViewingArtist(art)}
-                                  title="Visualizar ficha y datos del intérprete"
-                                >
-                                  <Eye className="size-3 text-amber-800" />
-                                  Ver ficha
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  type="button"
-                                  variant="outline"
-                                  className="h-6 px-2 text-[11px] gap-1 text-stone-700 border-stone-300 bg-stone-50 hover:bg-stone-100 font-medium"
-                                  onClick={() => handleModifyArtistDirectly(art)}
-                                  title="Modificar datos del intérprete en el formulario completo"
-                                >
-                                  <Edit3 className="size-3 text-stone-600" />
-                                  Modificar
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  type="button"
-                                  variant="ghost"
-                                  className="h-6 px-1.5 text-[11px] text-rose-700 hover:bg-rose-50"
-                                  onClick={() => {
-                                    setRepSelectedArtistIds(repSelectedArtistIds.filter((id) => id !== art.id))
-                                    setRepArtistDetails((prev) => {
-                                      const next = { ...prev }
-                                      delete next[art.id]
-                                      return next
-                                    })
-                                  }}
-                                >
-                                  Desvincular
-                                </Button>
-                              </div>
-                            </div>
-
-                            <div className="grid grid-cols-1 gap-2 border-t border-stone-100 pt-2 sm:grid-cols-2">
-                              <div>
-                                <Label className="text-[11px] text-stone-600">
-                                  Comisión artista (%) · 0 = global ({globalComm}%) →{" "}
-                                  <strong className="text-amber-900">Efectiva: {effectiveComm}%</strong>
-                                </Label>
-                                <Input
-                                  type="number"
-                                  min={0}
-                                  max={50}
-                                  value={detail.commissionPercent}
-                                  onChange={(e) => {
-                                    const val = Math.max(0, Math.min(50, Number(e.target.value) || 0))
-                                    setRepArtistDetails((prev) => ({
-                                      ...prev,
-                                      [art.id]: {
-                                        ...detail,
-                                        commissionPercent: val,
-                                      },
-                                    }))
-                                  }}
-                                  className="h-7 text-xs bg-stone-50"
-                                />
-                              </div>
-                              <div>
-                                <Label className="text-[11px] text-stone-600">
-                                  Hablar dinero directo (soniqueteflamenco.com) →{" "}
-                                  <strong className="text-amber-900">
-                                    {effectiveMoney ? "Sí (S)" : "No (N)"}
-                                  </strong>
-                                </Label>
-                                <select
-                                  className="h-7 w-full rounded-md border border-stone-300 px-2 text-xs bg-stone-50"
-                                  value={
-                                    detail.canDiscussMoneyDirectly === null
-                                      ? ""
-                                      : detail.canDiscussMoneyDirectly
-                                        ? "S"
-                                        : "N"
-                                  }
-                                  onChange={(e) => {
-                                    const v = e.target.value
-                                    const parsed = v === "" ? null : v === "S"
-                                    setRepArtistDetails((prev) => ({
-                                      ...prev,
-                                      [art.id]: {
-                                        ...detail,
-                                        canDiscussMoneyDirectly: parsed,
-                                      },
-                                    }))
-                                  }}
-                                >
-                                  <option value="">
-                                    Heredar general ({repCanDiscussMoney ? "Sí (S)" : "No (N)"})
-                                  </option>
-                                  <option value="S">Sí (S) — Prevalece por artista</option>
-                                  <option value="N">No (N) — Prevalece por artista</option>
-                                </select>
-                              </div>
-                            </div>
-                          </div>
-                        )
-                      })}
+                    <div className="overflow-x-auto rounded-lg border border-stone-200 bg-white">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-stone-100 text-[11px] text-stone-700">
+                          <tr>
+                            <th className="px-2.5 py-2 font-semibold">Intérprete</th>
+                            <th className="px-2.5 py-2 font-semibold">Comisión (%) · 0 = global</th>
+                            <th className="px-2.5 py-2 font-semibold">Hablar dinero (soniqueteflamenco.com)</th>
+                            <th className="px-2.5 py-2 text-right font-semibold">Acciones</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-stone-100">
+                          {repSelectedArtistIds.map((artId) => {
+                            const art = snapshot.artists.find((a) => a.id === artId)
+                            if (!art) return null
+                            const detail = repArtistDetails[art.id] ?? {
+                              commissionPercent: 0,
+                              canDiscussMoneyDirectly: null,
+                            }
+                            const globalComm = Number(repCommission) || 15
+                            const effectiveComm = resolveEffectiveCommissionPercent(
+                              globalComm,
+                              detail.commissionPercent,
+                            )
+                            const effectiveMoney = resolveEffectiveCanDiscussMoney(
+                              repCanDiscussMoney,
+                              detail.canDiscussMoneyDirectly,
+                            )
+                            return (
+                              <tr key={art.id} className="align-top hover:bg-stone-50/70">
+                                <td className="px-2.5 py-2">
+                                  <div className="font-bold text-stone-900">{art.artisticName}</div>
+                                  <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px] text-stone-500">
+                                    <span className="font-mono">({art.discipline})</span>
+                                    <span>· {art.city}</span>
+                                    <span className="font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1 rounded">
+                                      ✓ Acuerdo mutuo
+                                    </span>
+                                  </div>
+                                </td>
+                                <td className="px-2.5 py-2 min-w-[140px]">
+                                  <Input
+                                    type="number"
+                                    min={0}
+                                    max={50}
+                                    value={detail.commissionPercent}
+                                    onChange={(e) => {
+                                      const val = Math.max(0, Math.min(50, Number(e.target.value) || 0))
+                                      setRepArtistDetails((prev) => ({
+                                        ...prev,
+                                        [art.id]: {
+                                          ...detail,
+                                          commissionPercent: val,
+                                        },
+                                      }))
+                                    }}
+                                    className="h-7 w-24 text-xs bg-stone-50"
+                                  />
+                                  <div className="mt-1 text-[10px] text-amber-900 font-semibold">
+                                    Efectiva: {effectiveComm}%
+                                  </div>
+                                </td>
+                                <td className="px-2.5 py-2 min-w-[190px]">
+                                  <select
+                                    className="h-7 w-full rounded-md border border-stone-300 px-2 text-xs bg-stone-50"
+                                    value={
+                                      detail.canDiscussMoneyDirectly === null
+                                        ? ""
+                                        : detail.canDiscussMoneyDirectly
+                                          ? "S"
+                                          : "N"
+                                    }
+                                    onChange={(e) => {
+                                      const v = e.target.value
+                                      const parsed = v === "" ? null : v === "S"
+                                      setRepArtistDetails((prev) => ({
+                                        ...prev,
+                                        [art.id]: {
+                                          ...detail,
+                                          canDiscussMoneyDirectly: parsed,
+                                        },
+                                      }))
+                                    }}
+                                  >
+                                    <option value="">
+                                      Heredar general ({repCanDiscussMoney ? "Sí (S)" : "No (N)"})
+                                    </option>
+                                    <option value="S">Sí (S) — Prevalece</option>
+                                    <option value="N">No (N) — Prevalece</option>
+                                  </select>
+                                  <div className="mt-1 text-[10px] text-amber-900 font-semibold">
+                                    Efectivo: {effectiveMoney ? "Sí (S)" : "No (N)"}
+                                  </div>
+                                </td>
+                                <td className="px-2.5 py-2 text-right whitespace-nowrap">
+                                  <div className="inline-flex flex-wrap justify-end gap-1">
+                                    <Button
+                                      size="sm"
+                                      type="button"
+                                      variant="outline"
+                                      className="h-6 px-2 text-[11px] gap-1 text-amber-900 border-amber-300 bg-amber-50 hover:bg-amber-100"
+                                      onClick={() => setViewingArtist(art)}
+                                    >
+                                      <Eye className="size-3" /> Ver
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      type="button"
+                                      variant="outline"
+                                      className="h-6 px-2 text-[11px] gap-1"
+                                      onClick={() => handleModifyArtistDirectly(art)}
+                                    >
+                                      <Edit3 className="size-3" /> Editar
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      type="button"
+                                      variant="ghost"
+                                      className="h-6 px-1.5 text-[11px] text-rose-700 hover:bg-rose-50"
+                                      onClick={() => {
+                                        setRepSelectedArtistIds(repSelectedArtistIds.filter((id) => id !== art.id))
+                                        setRepArtistDetails((prev) => {
+                                          const next = { ...prev }
+                                          delete next[art.id]
+                                          return next
+                                        })
+                                      }}
+                                    >
+                                      Desvincular
+                                    </Button>
+                                  </div>
+                                </td>
+                              </tr>
+                            )
+                          })}
+                        </tbody>
+                      </table>
                     </div>
                   )}
 
