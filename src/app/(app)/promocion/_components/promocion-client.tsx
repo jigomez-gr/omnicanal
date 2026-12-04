@@ -150,6 +150,7 @@ export function PromocionClient({
   const [searchArtists, setSearchArtists] = useState("")
   const [appliedArtistSearch, setAppliedArtistSearch] = useState<string | null>(null)
   const [searchReps, setSearchReps] = useState("")
+  const [appliedRepsSearch, setAppliedRepsSearch] = useState<string | null>(null)
   const [searchVenues, setSearchVenues] = useState("")
   const [searchCatalogServices, setSearchCatalogServices] = useState("")
   const [searchConcerts, setSearchConcerts] = useState("")
@@ -212,6 +213,7 @@ export function PromocionClient({
   const [isMonthFeatureModalOpen, setIsMonthFeatureModalOpen] = useState(false)
   const [isConcertModalOpen, setIsConcertModalOpen] = useState(false)
   const [isProvisionalModalOpen, setIsProvisionalModalOpen] = useState(false)
+  const [isRepModalOpen, setIsRepModalOpen] = useState(false)
 
   // ─── Master/Detail: Artista del Mes (año, mes, urllandingartistames) ───
   const [editingMonthFeatureId, setEditingMonthFeatureId] = useState<string | null>(null)
@@ -436,8 +438,9 @@ export function PromocionClient({
   }
 
   const filteredReps = useMemo(() => {
+    if (appliedRepsSearch === null) return []
     return snapshot.representatives.filter((r) =>
-      matchesSearchQuery(searchReps, [
+      matchesSearchQuery(appliedRepsSearch, [
         r.fullName,
         r.agencyName,
         r.city,
@@ -446,7 +449,16 @@ export function PromocionClient({
         r.phone,
       ]),
     )
-  }, [snapshot.representatives, searchReps])
+  }, [snapshot.representatives, appliedRepsSearch])
+
+  function handleSearchReps(query: string) {
+    setAppliedRepsSearch(query)
+  }
+
+  function handleClearReps() {
+    setSearchReps("")
+    setAppliedRepsSearch(null)
+  }
 
   const filteredVenues = useMemo(() => {
     return snapshot.venues.filter((v) =>
@@ -677,6 +689,7 @@ export function PromocionClient({
     setRepSelectedArtistIds(assignedArtists.map((a) => a.id))
     setRepMutualAgreement(true)
     setArtistToAddId("")
+    setIsRepModalOpen(true)
     setFeedback(`Editando representante «${r.fullName}».`)
   }
 
@@ -689,6 +702,12 @@ export function PromocionClient({
     setRepSelectedArtistIds([])
     setRepMutualAgreement(true)
     setArtistToAddId("")
+    setIsRepModalOpen(false)
+  }
+
+  function openNewRepModal() {
+    resetRepForm()
+    setIsRepModalOpen(true)
   }
 
   function loadVenueForEdit(v: Snapshot["venues"][number]) {
@@ -3139,16 +3158,60 @@ export function PromocionClient({
             </div>
           )}
 
-          {/* ─── SUB-PESTAÑA b.2: REPRESENTANTES (Búsqueda + Alta + Modificación + Baja) ─── */}
+          {/* ─── SUB-PESTAÑA b.2: REPRESENTANTES (Diseño limpio: Buscar, Limpiar, Altas, Edición y Borrado) ─── */}
           {maintSubTab === "representantes" && (
-            <div className="grid gap-6 lg:grid-cols-12">
-              <div className="space-y-4 lg:col-span-7">
-                <SearchToolbar
-                  value={searchReps}
-                  onChange={setSearchReps}
-                  placeholder="Buscar representante por nombre, agencia o ciudad..."
-                  countLabel={`${filteredReps.length} representantes`}
-                />
+            <div className="space-y-4">
+              <SearchToolbar
+                value={searchReps}
+                onChange={setSearchReps}
+                onSearch={handleSearchReps}
+                onClear={handleClearReps}
+                canClear={searchReps.length > 0 || appliedRepsSearch !== null}
+                placeholder="Buscar representante por nombre, agencia o ciudad..."
+                countLabel={
+                  appliedRepsSearch === null
+                    ? `0 de ${snapshot.representatives.length} representantes`
+                    : `${filteredReps.length} de ${snapshot.representatives.length} representantes`
+                }
+                actionSlot={
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={!canManage}
+                    onClick={openNewRepModal}
+                    className="bg-amber-800 text-white hover:bg-amber-900"
+                  >
+                    <Plus className="size-4" />
+                    Nuevo Representante
+                  </Button>
+                }
+              />
+
+              {appliedRepsSearch === null ? (
+                <div className="rounded-xl border border-dashed bg-stone-50 p-6 text-center text-sm text-stone-600">
+                  Escribe un texto (por ejemplo nombre, agencia o ciudad) y pulsa{" "}
+                  <strong className="text-stone-900">Buscar</strong> para desplegar los resultados, o pulsa{" "}
+                  <strong className="text-stone-900">Buscar</strong> con el campo vacío para ver todos los representantes.
+                </div>
+              ) : filteredReps.length === 0 ? (
+                <div className="rounded-xl border border-dashed bg-stone-50 p-6 text-center text-sm text-stone-600">
+                  <p>
+                    No se encontraron representantes que coincidan con{" "}
+                    <strong className="text-stone-900">«{appliedRepsSearch.trim()}»</strong>.
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={handleClearReps}
+                    className="mt-3"
+                  >
+                    Limpiar búsqueda
+                  </Button>
+                </div>
+              ) : null}
+
+              <div className="space-y-3">
 
                 {filteredReps.map((rep) => (
                   <div
@@ -3272,17 +3335,24 @@ export function PromocionClient({
                 ))}
               </div>
 
-              <div className="rounded-xl border bg-white p-5 shadow-xs space-y-3 lg:col-span-5">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-base font-bold text-stone-900">
-                    {editingRepId ? "Modificar Representante" : "Alta de Representante"}
-                  </h3>
-                  {editingRepId && (
-                    <Button size="sm" variant="ghost" onClick={resetRepForm}>
-                      <X className="mr-1 size-3.5" /> Cancelar
-                    </Button>
-                  )}
-                </div>
+              {/* Modal Alta / Modificación de Representante */}
+              <Dialog
+                open={isRepModalOpen}
+                onOpenChange={(open) => {
+                  if (!open) resetRepForm()
+                  else setIsRepModalOpen(true)
+                }}
+              >
+                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+                  <DialogHeader>
+                    <DialogTitle>
+                      {editingRepId ? "Modificar Representante" : "Alta de Representante"}
+                    </DialogTitle>
+                    <DialogDescription>
+                      Gestiona los datos del representante y los artistas a los que representa.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="space-y-3">
 
                 <div className="space-y-2.5">
                   <div>
@@ -3551,6 +3621,9 @@ export function PromocionClient({
                       } else {
                         await createRepresentativeAction(payload)
                         setFeedback(`Representante «${repName}» dado de alta con ${repSelectedArtistIds.length} artista(s) representados.`)
+                        if (appliedRepsSearch === null) {
+                          setAppliedRepsSearch("")
+                        }
                       }
                       resetRepForm()
                       router.refresh()
@@ -3559,7 +3632,14 @@ export function PromocionClient({
                 >
                   {editingRepId ? "Guardar Cambios" : "Dar de Alta Representante"}
                 </Button>
-              </div>
+                    <DialogFooter className="pt-2">
+                      <Button type="button" variant="outline" onClick={resetRepForm}>
+                        Cancelar
+                      </Button>
+                    </DialogFooter>
+                  </div>
+                </DialogContent>
+              </Dialog>
             </div>
           )}
 
