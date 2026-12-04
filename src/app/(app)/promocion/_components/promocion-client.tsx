@@ -2066,7 +2066,7 @@ export function PromocionClient({
                   else setIsArtistModalOpen(true)
                 }}
               >
-                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+                <DialogContent className="w-[calc(100vw-1.5rem)] max-h-[90dvh] overflow-y-auto overflow-x-hidden p-4 sm:w-full sm:max-w-2xl sm:p-6 lg:max-w-4xl xl:max-w-5xl">
                   <DialogHeader>
                     <DialogTitle>
                       {editingArtistId ? "Modificar Intérprete" : "Alta de Nuevo Intérprete"}
@@ -2580,7 +2580,7 @@ export function PromocionClient({
                   else setIsMediaModalOpen(true)
                 }}
               >
-                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+                <DialogContent className="w-[calc(100vw-1.5rem)] max-h-[90dvh] overflow-y-auto overflow-x-hidden p-4 sm:w-full sm:max-w-xl sm:p-6 lg:max-w-2xl">
                   <DialogHeader>
                     <DialogTitle>
                       {editingMediaId
@@ -2740,7 +2740,7 @@ export function PromocionClient({
                   else setIsDetailModalOpen(true)
                 }}
               >
-                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+                <DialogContent className="w-[calc(100vw-1.5rem)] max-h-[90dvh] overflow-y-auto overflow-x-hidden p-4 sm:w-full sm:max-w-xl sm:p-6 lg:max-w-2xl">
                   <DialogHeader>
                     <DialogTitle className="flex items-center gap-1.5 text-sky-950">
                       <Layers className="size-4 text-sky-700" />
@@ -2968,7 +2968,7 @@ export function PromocionClient({
                   else setIsMonthFeatureModalOpen(true)
                 }}
               >
-                <DialogContent className="sm:max-w-md">
+                <DialogContent className="w-[calc(100vw-1.5rem)] max-h-[90dvh] overflow-y-auto overflow-x-hidden p-4 sm:w-full sm:max-w-xl sm:p-6 lg:max-w-2xl">
                   <DialogHeader>
                     <DialogTitle className="flex items-center gap-1.5 text-amber-950">
                       <Sparkles className="size-4 text-amber-700" />
@@ -3343,7 +3343,7 @@ export function PromocionClient({
                   else setIsRepModalOpen(true)
                 }}
               >
-                <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+                <DialogContent className="w-[calc(100vw-1.5rem)] max-h-[90dvh] overflow-y-auto overflow-x-hidden p-4 sm:w-full sm:max-w-2xl sm:p-6 lg:max-w-4xl xl:max-w-5xl">
                   <DialogHeader>
                     <DialogTitle>
                       {editingRepId ? "Modificar Representante" : "Alta de Representante"}
@@ -3352,63 +3352,59 @@ export function PromocionClient({
                       Gestiona los datos del representante y los artistas a los que representa.
                     </DialogDescription>
                   </DialogHeader>
-                  <div className="space-y-3">
+                  <div className="min-w-0 space-y-4">
 
-                <div className="space-y-2.5">
-                  <div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="sm:col-span-2 lg:col-span-1">
                     <Label>Nombre completo *</Label>
                     <Input value={repName} onChange={(e) => setRepName(e.target.value)} />
                   </div>
-                  <div>
+                  <div className="sm:col-span-2 lg:col-span-2">
                     <Label>Agencia / Oficina</Label>
                     <Input value={repAgency} onChange={(e) => setRepAgency(e.target.value)} />
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <Label>Rol</Label>
-                      <select
-                        className="w-full rounded-md border px-3 py-2 text-sm"
-                        value={repRoleKind}
-                        onChange={(e) =>
-                          setRepRoleKind(
-                            e.target.value as
-                              | "manager"
-                              | "booking_agent"
-                              | "apoderado"
-                              | "productor",
-                          )
-                        }
-                      >
-                        <option value="manager">Manager</option>
-                        <option value="booking_agent">Booking Agent</option>
-                        <option value="apoderado">Apoderado</option>
-                        <option value="productor">Productor</option>
-                      </select>
-                    </div>
-                    <div>
-                      <Label>Comisión (%)</Label>
-                      <Input
-                        type="number"
-                        value={repCommission}
-                        onChange={(e) => setRepCommission(e.target.value)}
-                      />
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <Label>Teléfono</Label>
-                      <Input value={repPhone} onChange={(e) => setRepPhone(e.target.value)} />
-                    </div>
-                    <div>
-                      <Label>Ciudad</Label>
-                      <Input value={repCity} onChange={(e) => setRepCity(e.target.value)} />
-                    </div>
+                  <div>
+                    <Label>Rol</Label>
+                    <select
+                      className="w-full rounded-md border px-3 py-2 text-sm bg-white"
+                      value={repRoleKind}
+                      onChange={(e) =>
+                        setRepRoleKind(
+                          e.target.value as
+                            | "manager"
+                            | "booking_agent"
+                            | "apoderado"
+                            | "productor",
+                        )
+                      }
+                    >
+                      <option value="manager">Manager</option>
+                      <option value="booking_agent">Booking Agent</option>
+                      <option value="apoderado">Apoderado</option>
+                      <option value="productor">Productor</option>
+                    </select>
                   </div>
                   <div>
+                    <Label>Comisión (%)</Label>
+                    <Input
+                      type="number"
+                      value={repCommission}
+                      onChange={(e) => setRepCommission(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <Label>Ciudad</Label>
+                    <Input value={repCity} onChange={(e) => setRepCity(e.target.value)} />
+                  </div>
+                  <div>
+                    <Label>Teléfono</Label>
+                    <Input value={repPhone} onChange={(e) => setRepPhone(e.target.value)} />
+                  </div>
+                  <div className="sm:col-span-1 lg:col-span-2">
                     <Label>Email</Label>
                     <Input value={repEmail} onChange={(e) => setRepEmail(e.target.value)} />
                   </div>
-                  <div>
+                  <div className="sm:col-span-2 lg:col-span-3">
                     <Label>Notas</Label>
                     <Textarea
                       rows={2}
@@ -3443,16 +3439,16 @@ export function PromocionClient({
                         return (
                           <div
                             key={art.id}
-                            className="flex items-center justify-between gap-2 rounded-lg border border-stone-200 bg-white p-2 text-xs shadow-2xs"
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-stone-200 bg-white p-2.5 text-xs shadow-2xs"
                           >
-                            <div className="flex items-center gap-1.5 truncate">
+                            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                               <span className="font-bold text-stone-900">{art.artisticName}</span>
                               <span className="text-[10px] text-stone-500 font-mono">({art.discipline})</span>
                               <span className="text-[10px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 rounded">
                                 ✓ Acuerdo mutuo
                               </span>
                             </div>
-                            <div className="flex items-center gap-1 shrink-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <Button
                                 size="sm"
                                 type="button"
@@ -3498,9 +3494,9 @@ export function PromocionClient({
                     <Label className="text-[11px] font-semibold text-stone-700">
                       Asignar artista a este representante:
                     </Label>
-                    <div className="flex gap-1.5">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                       <select
-                        className="flex-1 rounded-md border border-stone-300 px-2 py-1 text-xs bg-white"
+                        className="w-full min-w-0 flex-1 rounded-md border border-stone-300 px-2.5 py-1.5 text-xs bg-white"
                         value={artistToAddId}
                         onChange={(e) => setArtistToAddId(e.target.value)}
                       >
@@ -4603,7 +4599,7 @@ export function PromocionClient({
               else setIsConcertModalOpen(true)
             }}
           >
-            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+            <DialogContent className="w-[calc(100vw-1.5rem)] max-h-[90dvh] overflow-y-auto overflow-x-hidden p-4 sm:w-full sm:max-w-2xl sm:p-6 lg:max-w-4xl xl:max-w-5xl">
               <DialogHeader>
                 <DialogTitle>
                   {editingConcertId
@@ -4815,7 +4811,7 @@ export function PromocionClient({
 
           {/* Modal Registrar Reserva Provisional Manual */}
           <Dialog open={isProvisionalModalOpen} onOpenChange={setIsProvisionalModalOpen}>
-            <DialogContent className="sm:max-w-md">
+            <DialogContent className="w-[calc(100vw-1.5rem)] max-h-[90dvh] overflow-y-auto overflow-x-hidden p-4 sm:w-full sm:max-w-xl sm:p-6 lg:max-w-2xl">
               <DialogHeader>
                 <DialogTitle>Registrar Reserva Provisional de Asistente</DialogTitle>
                 <DialogDescription>
