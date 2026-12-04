@@ -274,7 +274,14 @@ export function PromocionClient({
   const [repCommission, setRepCommission] = useState("15")
   const [repCanDiscussMoney, setRepCanDiscussMoney] = useState(false)
   const [repArtistDetails, setRepArtistDetails] = useState<
-    Record<string, { commissionPercent: number; canDiscussMoneyDirectly: boolean | null }>
+    Record<
+      string,
+      {
+        commissionPercent: number
+        canDiscussMoneyDirectly: boolean | null
+        mutualAgreementConfirmed: boolean
+      }
+    >
   >({})
   const [repPhone, setRepPhone] = useState("")
   const [repEmail, setRepEmail] = useState("")
@@ -728,7 +735,11 @@ export function PromocionClient({
     setRepSelectedArtistIds(assignedArtists.map((a) => a.id))
     const detailMap: Record<
       string,
-      { commissionPercent: number; canDiscussMoneyDirectly: boolean | null }
+      {
+        commissionPercent: number
+        canDiscussMoneyDirectly: boolean | null
+        mutualAgreementConfirmed: boolean
+      }
     > = {}
     for (const art of assignedArtists) {
       const existing = (snapshot.representativeArtists ?? []).find(
@@ -737,6 +748,7 @@ export function PromocionClient({
       detailMap[art.id] = {
         commissionPercent: existing?.commissionPercent ?? 0,
         canDiscussMoneyDirectly: existing?.canDiscussMoneyDirectly ?? null,
+        mutualAgreementConfirmed: existing?.mutualAgreementConfirmed ?? art.representativeAgreed ?? true,
       }
     }
     setRepArtistDetails(detailMap)
@@ -3463,6 +3475,7 @@ export function PromocionClient({
                                     <th className="px-2.5 py-1.5 font-semibold">Ubicación</th>
                                     <th className="px-2.5 py-1.5 font-semibold">Comisión</th>
                                     <th className="px-2.5 py-1.5 font-semibold">Dinero directo</th>
+                                    <th className="px-2.5 py-1.5 font-semibold">Acuerdo mutuo</th>
                                     <th className="px-2.5 py-1.5 text-right font-semibold">Acciones</th>
                                   </tr>
                                 </thead>
@@ -3512,6 +3525,17 @@ export function PromocionClient({
                                             {effectiveMoney ? "Sí (S)" : "No (N)"}
                                             {hasCustomMoney ? " (artista)" : " (general)"}
                                           </Badge>
+                                        </td>
+                                        <td className="px-2.5 py-1.5">
+                                          {detail?.mutualAgreementConfirmed ?? art.representativeAgreed ? (
+                                            <Badge className="bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px]">
+                                              ✓ Confirmado
+                                            </Badge>
+                                          ) : (
+                                            <Badge className="bg-amber-50 text-amber-800 border border-amber-200 text-[10px]">
+                                              Pendiente
+                                            </Badge>
+                                          )}
                                         </td>
                                         <td className="px-2.5 py-1.5 text-right">
                                           <div className="inline-flex items-center gap-1">
@@ -3762,6 +3786,7 @@ export function PromocionClient({
                             <th className="px-2.5 py-2 font-semibold">Intérprete</th>
                             <th className="px-2.5 py-2 font-semibold">Comisión (%) · 0 = global</th>
                             <th className="px-2.5 py-2 font-semibold">Hablar dinero (soniqueteflamenco.com)</th>
+                            <th className="px-2.5 py-2 font-semibold">Acuerdo mutuo</th>
                             <th className="px-2.5 py-2 text-right font-semibold">Acciones</th>
                           </tr>
                         </thead>
@@ -3772,6 +3797,7 @@ export function PromocionClient({
                             const detail = repArtistDetails[art.id] ?? {
                               commissionPercent: 0,
                               canDiscussMoneyDirectly: null,
+                              mutualAgreementConfirmed: art.representativeAgreed ?? true,
                             }
                             const globalComm = Number(repCommission) || 15
                             const effectiveComm = resolveEffectiveCommissionPercent(
@@ -3847,6 +3873,28 @@ export function PromocionClient({
                                   <div className="mt-1 text-[10px] text-amber-900 font-semibold">
                                     Efectivo: {effectiveMoney ? "Sí (S)" : "No (N)"}
                                   </div>
+                                </td>
+                                <td className="px-2.5 py-2">
+                                  <label className="inline-flex items-center gap-1.5 cursor-pointer text-[11px] text-stone-800">
+                                    <input
+                                      type="checkbox"
+                                      checked={detail.mutualAgreementConfirmed}
+                                      onChange={(e) => {
+                                        const checked = e.target.checked
+                                        setRepArtistDetails((prev) => ({
+                                          ...prev,
+                                          [art.id]: {
+                                            ...detail,
+                                            mutualAgreementConfirmed: checked,
+                                          },
+                                        }))
+                                      }}
+                                      className="rounded border-stone-300 text-emerald-700"
+                                    />
+                                    <span className={detail.mutualAgreementConfirmed ? "text-emerald-800 font-semibold" : "text-amber-800"}>
+                                      {detail.mutualAgreementConfirmed ? "Confirmado" : "Pendiente"}
+                                    </span>
+                                  </label>
                                 </td>
                                 <td className="px-2.5 py-2 text-right whitespace-nowrap">
                                   <div className="inline-flex flex-wrap justify-end gap-1">
@@ -3951,6 +3999,7 @@ export function PromocionClient({
                               [artistToAddId]: prev[artistToAddId] ?? {
                                 commissionPercent: 0,
                                 canDiscussMoneyDirectly: null,
+                                mutualAgreementConfirmed: true,
                               },
                             }))
                             setArtistToAddId("")
@@ -3977,36 +4026,10 @@ export function PromocionClient({
                     })()}
                   </div>
 
-                  {/* Casilla de acuerdo mutuo obligatoria */}
-                  {repSelectedArtistIds.length > 0 && (
-                    <div className="rounded-lg bg-white p-2.5 border border-emerald-200">
-                      <label className="flex items-start gap-2 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={repMutualAgreement}
-                          onChange={(e) => setRepMutualAgreement(e.target.checked)}
-                          className="mt-0.5 rounded border-stone-300 text-emerald-700"
-                        />
-                        <span className="text-xs text-stone-800">
-                          <strong>Acuerdo mutuo confirmado:</strong> El artista y el representante están conformes con esta representación oficial.
-                        </span>
-                      </label>
-                      {!repMutualAgreement && (
-                        <p className="mt-1 text-[10px] text-rose-600 font-medium">
-                          * Ambas partes deben estar de acuerdo para formalizar la representación.
-                        </p>
-                      )}
-                    </div>
-                  )}
                 </div>
 
                 <Button
-                  disabled={
-                    !canManage ||
-                    isPending ||
-                    !repName.trim() ||
-                    (repSelectedArtistIds.length > 0 && !repMutualAgreement)
-                  }
+                  disabled={!canManage || isPending || !repName.trim()}
                   className="w-full bg-amber-800 hover:bg-amber-900"
                   onClick={() => {
                     startTransition(async () => {
@@ -4032,6 +4055,7 @@ export function PromocionClient({
                             artistId,
                             commissionPercent: d?.commissionPercent ?? 0,
                             canDiscussMoneyDirectly: d?.canDiscussMoneyDirectly ?? null,
+                            mutualAgreementConfirmed: d?.mutualAgreementConfirmed ?? true,
                           }
                         }),
                         mutualAgreementConfirmed: repMutualAgreement,

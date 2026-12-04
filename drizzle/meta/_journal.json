@@ -162,6 +162,13 @@
       "when": 1796344800000,
       "tag": "0022_artists_reps_address_country",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796346000000,
+      "tag": "0023_representative_artists_mutual_agreement",
+      "breakpoints": true
     }
   ]
 }

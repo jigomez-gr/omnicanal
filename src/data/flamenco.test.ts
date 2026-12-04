@@ -820,8 +820,18 @@ describe("Agencia de Promoción Flamenca, Cal.com, Stripe y VAPI/Zadarma", () =>
       postalCode: "41004",
       representedArtistIds: [artistA.id, artistB.id],
       artistAssignments: [
-        { artistId: artistA.id, commissionPercent: 20, canDiscussMoneyDirectly: true },
-        { artistId: artistB.id, commissionPercent: 0, canDiscussMoneyDirectly: null },
+        {
+          artistId: artistA.id,
+          commissionPercent: 20,
+          canDiscussMoneyDirectly: true,
+          mutualAgreementConfirmed: true,
+        },
+        {
+          artistId: artistB.id,
+          commissionPercent: 0,
+          canDiscussMoneyDirectly: null,
+          mutualAgreementConfirmed: false,
+        },
       ],
       mutualAgreementConfirmed: true,
     })
@@ -843,8 +853,10 @@ describe("Agencia de Promoción Flamenca, Cal.com, Stripe y VAPI/Zadarma", () =>
 
     expect(resolveEffectiveCommissionPercent(rep.commissionPercent, detailA.commissionPercent)).toBe(20)
     expect(resolveEffectiveCanDiscussMoney(rep.canDiscussMoneyDirectly, detailA.canDiscussMoneyDirectly)).toBe(true)
+    expect(detailA.mutualAgreementConfirmed).toBe(true)
 
     expect(resolveEffectiveCommissionPercent(rep.commissionPercent, detailB.commissionPercent)).toBe(15)
     expect(resolveEffectiveCanDiscussMoney(rep.canDiscussMoneyDirectly, detailB.canDiscussMoneyDirectly)).toBe(false)
+    expect(detailB.mutualAgreementConfirmed).toBe(false)
   })
 })

@@ -482,6 +482,7 @@ export const representativeArtists = pgTable(
       .references(() => artists.id, { onDelete: "cascade" }),
     commissionPercent: integer("commission_percent").notNull().default(0),
     canDiscussMoneyDirectly: bool("can_discuss_money_directly"),
+    mutualAgreementConfirmed: bool("mutual_agreement_confirmed").notNull().default(true),
     ...timestamps(),
   },
   (t) => [

@@ -150,6 +150,7 @@ const createRepresentativeSchema = z.object({
         artistId: z.string().uuid(),
         commissionPercent: z.number().int().min(0).max(50).default(0),
         canDiscussMoneyDirectly: z.boolean().nullable().default(null),
+        mutualAgreementConfirmed: z.boolean().default(true),
       }),
     )
     .optional(),
@@ -1119,12 +1120,12 @@ type RepArtistAssignment = {
   artistId: string
   commissionPercent: number
   canDiscussMoneyDirectly: boolean | null
+  mutualAgreementConfirmed: boolean
 }
 
 async function syncRepresentativeArtistDetails(
   repId: string,
   assignments: RepArtistAssignment[],
-  mutualAgreementConfirmed: boolean,
 ) {
   const now = new Date()
   await db.delete(representativeArtists).where(eq(representativeArtists.representativeId, repId))
@@ -1140,19 +1141,20 @@ async function syncRepresentativeArtistDetails(
       artistId: a.artistId,
       commissionPercent: a.commissionPercent,
       canDiscussMoneyDirectly: a.canDiscussMoneyDirectly,
+      mutualAgreementConfirmed: a.mutualAgreementConfirmed,
     })),
   )
 
-  for (const artistId of assignedIds) {
+  for (const a of assignments) {
     await db
       .update(artists)
       .set({
         representativeId: repId,
-        representativeAgreed: mutualAgreementConfirmed,
+        representativeAgreed: a.mutualAgreementConfirmed,
         selfRepresented: false,
         updatedAt: now,
       })
-      .where(eq(artists.id, artistId))
+      .where(eq(artists.id, a.artistId))
   }
 }
 
@@ -1195,14 +1197,11 @@ export async function createFlamencoRepresentative(actor: Actor, rawInput: unkno
       artistId,
       commissionPercent: 0,
       canDiscussMoneyDirectly: null,
+      mutualAgreementConfirmed: input.mutualAgreementConfirmed,
     }))
 
   if (assignments.length > 0) {
-    await syncRepresentativeArtistDetails(
-      created.id,
-      assignments,
-      input.mutualAgreementConfirmed,
-    )
+    await syncRepresentativeArtistDetails(created.id, assignments)
   }
 
   return created
@@ -3223,6 +3222,7 @@ export async function updateFlamencoRepresentative(actor: Actor, rawInput: unkno
         artistId,
         commissionPercent: 0,
         canDiscussMoneyDirectly: null,
+        mutualAgreementConfirmed: input.mutualAgreementConfirmed,
       }))
 
     const currentAssigned = await db
@@ -3248,11 +3248,7 @@ export async function updateFlamencoRepresentative(actor: Actor, rawInput: unkno
       }
     }
 
-    await syncRepresentativeArtistDetails(
-      input.id,
-      assignments,
-      input.mutualAgreementConfirmed,
-    )
+    await syncRepresentativeArtistDetails(input.id, assignments)
   }
 
   return updated
