@@ -1,9 +1,12 @@
 import "server-only";
 import { resolveOpenRouterKey } from "@/data/settings";
 import type {
+  ProspectCalculo,
   ProspectCard,
   ProspectDetail,
   ProspectDiagnostic,
+  ProspectMeeting,
+  ProspectPrecioIA,
   WebAnalysisResult,
 } from "@/lib/prospeccion/types";
 import { resolveDefaultModels } from "@/server/ai/openrouter";
@@ -567,6 +570,187 @@ Reglas:
       asunto: String(correoObj.asunto || ""),
       cuerpo: String(correoObj.cuerpo || ""),
     },
+    modelo: model,
+    fecha: new Date().toISOString(),
+  };
+}
+
+function formatDetailSummaryForAi(detail: ProspectDetail): string {
+  const w = detail.analisisWeb;
+  return [
+    `PROSPECTO: ${detail.nombre}`,
+    `Modo / Tipo: ${detail.mode} · ${detail.tipo || "no indicado"}`,
+    `Dirección / Ubicación: ${detail.direccion || "no indicada"}`,
+    `Valoración Google: ${detail.valoracion ?? "sin valoración"} (${detail.resenas} reseñas)`,
+    `Teléfono: ${detail.telefono || "no aparece"}`,
+    `Web: ${detail.web || "no tiene"}`,
+    `Chat en web: ${w.chat || "no"}`,
+    `WhatsApp en web: ${w.whatsapp ? "sí" : "no"}`,
+    `Reservas online: ${w.reservas || (w.reservaPosible ? "posible" : "no")}`,
+    `Extracto web: ${w.texto || w.textoContratacion || "(sin texto)"}`,
+  ].join("\n");
+}
+
+export async function prepareMeeting(
+  detail: ProspectDetail,
+  deps: ProspeccionAiDeps = {},
+): Promise<ProspectMeeting> {
+  const sistema = `Ayudas a un profesional que ofrece a salas, artistas y entidades culturales un asistente de IA y servicios digitales («Soniquete con Arte»). Va a llamar o a visitar a este prospecto para enseñarle una demo hecha con su nombre.
+
+Prepárale, con los datos reales que te paso:
+1. Un guion de llamada corto (60-90 palabras): quién es, por qué llama (algo concreto y real), y pedir 10 minutos para enseñarle la demo.
+2. Un guion para la visita en persona (60-90 palabras), igual de natural.
+3. Cuatro preguntas para hacerle ANTES de enseñar nada, para que él mismo cuente su problema (mensajes al día, quién contesta, qué pasa por la noche y fin de semana, contrataciones/reservas que se escapan…), adaptadas a su perfil.
+4. Las cinco objeciones más probables de ESTE perfil, cada una con una respuesta corta, honesta y sin presionar.
+
+Reglas: español de España, trato de tú, frases naturales, nada de jerga técnica ni de «revolucionar» o «potenciar». No prometas resultados.
+Responde SOLO con un JSON válido:
+{
+  "llamada": "texto",
+  "visita": "texto",
+  "preguntas": ["4 preguntas"],
+  "objeciones": [{ "objecion": "lo que diría", "respuesta": "lo que contestas" }]
+}`;
+
+  const { content, model } = await callOpenRouter(
+    [
+      { role: "system", content: sistema },
+      { role: "user", content: formatDetailSummaryForAi(detail) },
+    ],
+    { withWeb: false, maxTokens: 2500, temperature: 0.4 },
+    deps,
+  );
+
+  const d = extractJson(content) as Record<string, unknown> | null;
+  if (!d) {
+    throw new AppError(502, "invalid_ai_json", "La IA no ha devuelto el guion de reunión bien. Prueba de nuevo.");
+  }
+
+  return {
+    llamada: String(d.llamada || ""),
+    visita: String(d.visita || ""),
+    preguntas: Array.isArray(d.preguntas) ? d.preguntas.slice(0, 5).map(String) : [],
+    objeciones: Array.isArray(d.objeciones)
+      ? d.objeciones
+          .slice(0, 6)
+          .filter((o): o is Record<string, unknown> => Boolean(o && typeof o === "object" && "objecion" in o))
+          .map((o) => ({
+            objecion: String(o.objecion || ""),
+            respuesta: String(o.respuesta || ""),
+          }))
+      : [],
+    modelo: model,
+    fecha: new Date().toISOString(),
+  };
+}
+
+const roundStep = (n: number, step: number) => Math.max(step, Math.round(n / step) * step);
+
+export async function recommendPrice(
+  detail: ProspectDetail,
+  calculo: ProspectCalculo,
+  moneda: "€" | "$" = "€",
+  deps: ProspeccionAiDeps = {},
+): Promise<ProspectPrecioIA> {
+  const perdidaMes = Math.round(
+    calculo.mensajes * 30 * (calculo.perdidos / 100) * (calculo.reservan / 100) * calculo.valor,
+  );
+
+  const sistema = `Ayudas a un profesional a poner precio a un asistente de IA para un negocio o perfil cultural. El precio se pone por el IMPACTO que tiene, nunca por horas de trabajo.
+
+Con los datos y la cuenta de lo que pierde hoy, estima con prudencia:
+1. Las ventas que recupera al año (30 % a 60 % de lo perdido; si los datos son flojos, quédate abajo).
+2. Las horas que ahorra al año (unos 2-3 minutos por mensaje) y su coste/hora.
+3. Implantación (una vez) y cuota mensual. El primer año (implantación + 12 cuotas) debe estar entre el 20 % y el 25 % del impacto anual.
+
+Responde SOLO con JSON válido, con importes en ${moneda}:
+{
+  "porcentajeRecuperado": 40,
+  "ventasRecuperadasAno": 0,
+  "horasAhorradasAno": 0,
+  "costeHora": 15,
+  "implantacion": 900,
+  "cuota": 150,
+  "tamano": "pequeño" | "mediano" | "grande",
+  "explicacion": "2 o 3 frases sencillas en español de España explicando el impacto y qué has tenido en cuenta.",
+  "preguntas": ["3 preguntas para confirmar el impacto en la reunión"]
+}`;
+
+  const cuenta = [
+    "",
+    `LA CUENTA (moneda: ${moneda}):`,
+    `- Mensajes y llamadas al día: ${calculo.mensajes}`,
+    `- Sin contestar a tiempo: ${calculo.perdidos} %`,
+    `- De esos, acabarían reservando/contratando: ${calculo.reservan} %`,
+    `- Valor medio por cliente/contratación: ${calculo.valor} ${moneda}`,
+    `- Pérdida estimada hoy: ${perdidaMes} ${moneda}/mes (${perdidaMes * 12} ${moneda}/año)`,
+  ].join("\n");
+
+  const { content, model } = await callOpenRouter(
+    [
+      { role: "system", content: sistema },
+      { role: "user", content: formatDetailSummaryForAi(detail) + cuenta },
+    ],
+    { withWeb: false, maxTokens: 2000, temperature: 0.3 },
+    deps,
+  );
+
+  const d = extractJson(content) as Record<string, unknown> | null;
+  if (!d) {
+    throw new AppError(502, "invalid_ai_json", "La IA no ha devuelto el precio recomendado bien. Prueba de nuevo.");
+  }
+
+  const num = (v: unknown) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : 0);
+  const porcentaje = Math.min(60, Math.max(20, num(d.porcentajeRecuperado) || 40));
+  const ventas = Math.min(num(d.ventasRecuperadasAno) || perdidaMes * 12 * (porcentaje / 100), perdidaMes * 12 * 0.6);
+  const horas = Math.min(num(d.horasAhorradasAno) || ((calculo.mensajes * 3) / 60) * 365, ((calculo.mensajes * 3) / 60) * 365);
+  const costeHora = Math.min(num(d.costeHora) || 15, 40);
+  const ahorroHoras = horas * costeHora;
+  const impacto = ventas + ahorroHoras;
+
+  if (!impacto) {
+    throw new AppError(400, "zero_impact", "Con esta cuenta no sale ningún impacto. Revisa los números de la calculadora.");
+  }
+
+  let impl = num(d.implantacion);
+  let cuota = num(d.cuota);
+  if (!impl || !cuota) {
+    cuota = (impacto * 0.2) / 18;
+    impl = cuota * 6;
+  }
+  const ratio = (impl + 12 * cuota) / impacto;
+  const targetRatio = ratio > 0.25 ? 0.25 : ratio < 0.18 ? 0.2 : ratio;
+  impl *= targetRatio / ratio;
+  cuota *= targetRatio / ratio;
+
+  const totalPrimerAno = impl + 12 * cuota;
+  if (impl < 4 * cuota) {
+    cuota = totalPrimerAno / 17;
+    impl = 5 * cuota;
+  } else if (impl > 8 * cuota) {
+    cuota = totalPrimerAno / 20;
+    impl = 8 * cuota;
+  }
+
+  impl = roundStep(impl, impl >= 1000 ? 100 : 50);
+  cuota = roundStep(cuota, cuota >= 100 ? 10 : 5);
+  const primerAno = impl + 12 * cuota;
+
+  return {
+    implantacion: impl,
+    cuota,
+    moneda,
+    impacto: Math.round(impacto),
+    ventas: Math.round(ventas),
+    porcentajeRecuperado: Math.round(porcentaje),
+    horas: Math.round(horas),
+    costeHora: Math.round(costeHora * 10) / 10,
+    ahorroHoras: Math.round(ahorroHoras),
+    porcentajeImpacto: Math.round((primerAno / impacto) * 100),
+    tamano: ["pequeño", "mediano", "grande"].includes(String(d.tamano)) ? String(d.tamano) : "",
+    explicacion: String(d.explicacion || ""),
+    preguntas: Array.isArray(d.preguntas) ? d.preguntas.filter(Boolean).slice(0, 4).map(String) : [],
+    calculo: { ...calculo },
     modelo: model,
     fecha: new Date().toISOString(),
   };

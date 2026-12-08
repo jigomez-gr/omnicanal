@@ -1,23 +1,38 @@
 import "server-only";
-import { ilike } from "drizzle-orm";
+import { desc, eq, ilike } from "drizzle-orm";
 import { db } from "@/db";
+import { appKv } from "@/db/schema/settings";
 import { artists, representatives, venues } from "@/db/schema/flamenco";
+import { prospectLeads } from "@/db/schema/prospeccion";
 import type { ArtistDiscipline, VenueKind } from "@/lib/flamenco/catalog";
 import {
+  PROSPECT_STATE_LABELS,
+  prospectCalculoSchema,
   prospectCardSchema,
+  saveProspectPreferencesSchema,
   saveProspectToCrmSchema,
   searchArtistsSchema,
   searchEntitiesSchema,
   searchPlacesSchema,
+  updateProspectLeadSchema,
+  type ProspectCalculo,
   type ProspectDetail,
   type ProspectDiagnostic,
+  type ProspectLeadRecord,
+  type ProspectMeeting,
+  type ProspectPrecioIA,
+  type ProspectPreferences,
+  type ProspectState,
 } from "@/lib/prospeccion/types";
 import { PERMISSIONS, type Actor } from "@/lib/permissions";
 import { getRateLimiter, type RateLimiter } from "@/server/adapters";
-import { parseInput, RateLimitError } from "@/server/errors";
+import { NotFoundError, parseInput, RateLimitError } from "@/server/errors";
 import { buildProspectDetail, type BuildProspectDetailDeps } from "@/server/prospeccion";
+import { createProspectsExcel } from "@/server/prospeccion/excel";
 import {
   diagnoseProspect,
+  prepareMeeting,
+  recommendPrice,
   searchArtistsWeb,
   searchEntitiesWeb,
   type ProspeccionAiDeps,
@@ -128,7 +143,29 @@ export async function inspectProspectDetail(
   assertCan(actor, PERMISSIONS.campaigns.manage);
   const card = parseInput(prospectCardSchema, rawInput);
   await enforceSearchLimit(actor.userId, deps.limiter);
-  return buildProspectDetail(card, deps);
+  const detail = await buildProspectDetail(card, deps);
+
+  const existing = await getProspectLeadByIdOrExternal(actor, card.id);
+  if (existing) {
+    return {
+      ...detail,
+      leadId: existing.id,
+      estado: existing.estado,
+      proximoPaso: existing.proximoPaso,
+      notas: existing.notas,
+      savedCrmType: existing.savedCrmType,
+      savedCrmId: existing.savedCrmId,
+      misterioso: existing.ficha.misterioso,
+      calculo: existing.ficha.calculo,
+      preparacion: existing.ficha.preparacion,
+      precios: existing.ficha.precios,
+      precioIA: existing.ficha.precioIA,
+      diagnostico: existing.ficha.diagnostico ?? detail.diagnostico,
+      reunion: existing.ficha.reunion ?? detail.reunion,
+      historial: existing.ficha.historial,
+    };
+  }
+  return detail;
 }
 
 export async function generateProspectDiagnostic(
@@ -288,5 +325,343 @@ export async function saveProspectToCrm(actor: Actor, rawInput: unknown) {
     entityType: "venue" as const,
     id: createdVenue.id,
     name: createdVenue.name,
+  };
+}
+
+// ─── Flujo comercial: Reunión, Precio IA, Preferencias, Lista de seguimiento y Excel ─────────────────────
+
+const PREFS_KV_KEY = "prospeccion.preferencias";
+
+const DEFAULT_PREFERENCES: ProspectPreferences = {
+  moneda: "€",
+  implantacion: 900,
+  cuota: 150,
+  incluye: [
+    "Asistente de IA configurado con vuestros servicios, precios y horario",
+    "Atención automática en WhatsApp y chat web las 24 horas",
+    "Gestión de reservas/consultas y aviso al equipo cuando hace falta",
+    "Panel de conversaciones y seguimiento mensual",
+  ].join("\n"),
+  contacto: "soniqueteflamenco@soniqueteflamenco.com · soniqueteflamenco.com",
+  impuestos: "IVA no incluido.",
+};
+
+function mapRowToLeadRecord(row: typeof prospectLeads.$inferSelect): ProspectLeadRecord {
+  const fichaJson = (row.fichaJson ?? {}) as Partial<ProspectDetail>;
+  const ficha: ProspectDetail = {
+    id: row.externalId,
+    mode: (row.mode as ProspectLeadRecord["mode"]) || "salas",
+    nombre: row.nombre,
+    tipo: row.tipo,
+    direccion: row.direccion,
+    telefono: row.telefono,
+    telefonoInternacional: (fichaJson.telefonoInternacional as string) || row.telefono,
+    correo: row.correo,
+    web: row.web,
+    maps: (fichaJson.maps as string) || "",
+    valoracion: typeof fichaJson.valoracion === "number" ? fichaJson.valoracion : null,
+    resenas: typeof fichaJson.resenas === "number" ? fichaJson.resenas : 0,
+    estadoNegocio: (fichaJson.estadoNegocio as string) || "OPERATIONAL",
+    analisisWeb: fichaJson.analisisWeb ?? {
+      tieneWeb: Boolean(row.web),
+      accesible: false,
+      esRedSocial: null,
+      https: row.web.startsWith("https"),
+      movil: null,
+      chat: null,
+      whatsapp: null,
+      reservas: null,
+      reservaPosible: false,
+      correos: row.correo ? [row.correo] : [],
+      telefonos: row.telefono ? [row.telefono] : [],
+      redes: {},
+      titulo: "",
+      descripcion: "",
+      texto: "",
+      textoContratacion: "",
+      paginasLeidas: [],
+    },
+    puntuacion: fichaJson.puntuacion ?? { total: 10, nivel: "baja", motivos: [] },
+    ...fichaJson,
+    estado: row.estado as ProspectState,
+    proximoPaso: row.proximoPaso,
+    notas: row.notas,
+    leadId: row.id,
+    savedCrmType: row.savedCrmType,
+    savedCrmId: row.savedCrmId,
+  };
+
+  return {
+    id: row.id,
+    externalId: row.externalId,
+    mode: ficha.mode,
+    nombre: row.nombre,
+    tipo: row.tipo,
+    direccion: row.direccion,
+    telefono: row.telefono,
+    correo: row.correo,
+    web: row.web,
+    estado: row.estado as ProspectState,
+    proximoPaso: row.proximoPaso,
+    notas: row.notas,
+    savedCrmType: row.savedCrmType,
+    savedCrmId: row.savedCrmId,
+    ficha,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export async function getProspectPreferences(actor: Actor): Promise<ProspectPreferences> {
+  assertCan(actor, PERMISSIONS.campaigns.view);
+  const [row] = await db.select().from(appKv).where(eq(appKv.key, PREFS_KV_KEY)).limit(1);
+  if (!row || !row.value || typeof row.value !== "object") {
+    return DEFAULT_PREFERENCES;
+  }
+  const parsed = saveProspectPreferencesSchema.safeParse(row.value);
+  return parsed.success ? parsed.data : DEFAULT_PREFERENCES;
+}
+
+export async function saveProspectPreferences(
+  actor: Actor,
+  rawInput: unknown,
+): Promise<ProspectPreferences> {
+  assertCan(actor, PERMISSIONS.campaigns.manage);
+  const input = parseInput(saveProspectPreferencesSchema, rawInput);
+  const [existing] = await db.select({ id: appKv.id }).from(appKv).where(eq(appKv.key, PREFS_KV_KEY)).limit(1);
+  if (existing) {
+    await db
+      .update(appKv)
+      .set({ value: input, updatedAt: new Date() })
+      .where(eq(appKv.id, existing.id));
+  } else {
+    await db.insert(appKv).values({ key: PREFS_KV_KEY, value: input });
+  }
+  return input;
+}
+
+export async function listProspectLeads(actor: Actor): Promise<ProspectLeadRecord[]> {
+  assertCan(actor, PERMISSIONS.campaigns.view);
+  const rows = await db.select().from(prospectLeads).orderBy(desc(prospectLeads.updatedAt));
+  return rows.map(mapRowToLeadRecord);
+}
+
+export async function getProspectLeadByIdOrExternal(
+  actor: Actor,
+  idOrExternal: string,
+): Promise<ProspectLeadRecord | null> {
+  assertCan(actor, PERMISSIONS.campaigns.view);
+  const [byId] = await db.select().from(prospectLeads).where(eq(prospectLeads.id, idOrExternal)).limit(1);
+  if (byId) return mapRowToLeadRecord(byId);
+  const [byExt] = await db
+    .select()
+    .from(prospectLeads)
+    .where(eq(prospectLeads.externalId, idOrExternal))
+    .limit(1);
+  return byExt ? mapRowToLeadRecord(byExt) : null;
+}
+
+export async function upsertProspectLead(
+  actor: Actor,
+  detail: ProspectDetail,
+): Promise<ProspectLeadRecord> {
+  assertCan(actor, PERMISSIONS.campaigns.manage);
+  const [existing] = await db
+    .select()
+    .from(prospectLeads)
+    .where(eq(prospectLeads.externalId, detail.id))
+    .limit(1);
+
+  if (existing) {
+    const mergedJson = {
+      ...((existing.fichaJson ?? {}) as Record<string, unknown>),
+      ...(detail as unknown as Record<string, unknown>),
+    };
+    const [updated] = await db
+      .update(prospectLeads)
+      .set({
+        nombre: detail.nombre,
+        tipo: detail.tipo || existing.tipo,
+        direccion: detail.direccion || existing.direccion,
+        telefono: detail.telefono || existing.telefono,
+        correo: detail.correo || existing.correo,
+        web: detail.web || existing.web,
+        fichaJson: mergedJson,
+        updatedAt: new Date(),
+      })
+      .where(eq(prospectLeads.id, existing.id))
+      .returning();
+    return mapRowToLeadRecord(updated);
+  }
+
+  const [created] = await db
+    .insert(prospectLeads)
+    .values({
+      externalId: detail.id,
+      mode: detail.mode,
+      nombre: detail.nombre,
+      tipo: detail.tipo || "",
+      direccion: detail.direccion || "",
+      telefono: detail.telefono || "",
+      correo: detail.correo || "",
+      web: detail.web || "",
+      estado: detail.estado || "pendiente",
+      proximoPaso: detail.proximoPaso || "",
+      notas: detail.notas || "",
+      fichaJson: detail as unknown as Record<string, unknown>,
+    })
+    .returning();
+
+  return mapRowToLeadRecord(created);
+}
+
+export async function updateProspectLead(
+  actor: Actor,
+  rawInput: unknown,
+): Promise<ProspectLeadRecord> {
+  assertCan(actor, PERMISSIONS.campaigns.manage);
+  const input = parseInput(updateProspectLeadSchema, rawInput);
+
+  let [existing] = await db
+    .select()
+    .from(prospectLeads)
+    .where(eq(prospectLeads.externalId, input.externalId))
+    .limit(1);
+
+  if (!existing && input.fichaBase) {
+    const base = input.fichaBase as Partial<ProspectDetail>;
+    const [created] = await db
+      .insert(prospectLeads)
+      .values({
+        externalId: input.externalId,
+        mode: String(base.mode || "salas"),
+        nombre: String(base.nombre || "Prospecto"),
+        tipo: String(base.tipo || ""),
+        direccion: String(base.direccion || ""),
+        telefono: String(base.telefono || ""),
+        correo: String(base.correo || ""),
+        web: String(base.web || ""),
+        estado: input.estado || "pendiente",
+        proximoPaso: input.proximoPaso || "",
+        notas: input.notas || "",
+        fichaJson: base as Record<string, unknown>,
+      })
+      .returning();
+    existing = created;
+  }
+
+  if (!existing) {
+    throw new NotFoundError("No se ha encontrado la ficha en tu lista.");
+  }
+
+  const currentJson = (existing.fichaJson ?? {}) as Record<string, unknown>;
+  const currentHistory = Array.isArray(currentJson.historial)
+    ? (currentJson.historial as { fecha: string; tipo: string; texto: string }[])
+    : [];
+
+  const nextHistory = input.addHistory
+    ? [
+        {
+          fecha: new Date().toISOString(),
+          tipo: input.addHistory.tipo,
+          texto: input.addHistory.texto,
+        },
+        ...currentHistory,
+      ].slice(0, 50)
+    : currentHistory;
+
+  const nextJson: Record<string, unknown> = {
+    ...currentJson,
+    ...(input.misterioso !== undefined ? { misterioso: input.misterioso } : {}),
+    ...(input.calculo !== undefined ? { calculo: input.calculo } : {}),
+    ...(input.preparacion !== undefined ? { preparacion: input.preparacion } : {}),
+    ...(input.precios !== undefined ? { precios: input.precios } : {}),
+    ...(input.precioIA !== undefined ? { precioIA: input.precioIA } : {}),
+    ...(input.diagnostico !== undefined ? { diagnostico: input.diagnostico } : {}),
+    ...(input.reunion !== undefined ? { reunion: input.reunion } : {}),
+    historial: nextHistory,
+  };
+
+  const [updated] = await db
+    .update(prospectLeads)
+    .set({
+      ...(input.estado !== undefined ? { estado: input.estado } : {}),
+      ...(input.proximoPaso !== undefined ? { proximoPaso: input.proximoPaso } : {}),
+      ...(input.notas !== undefined ? { notas: input.notas } : {}),
+      fichaJson: nextJson,
+      updatedAt: new Date(),
+    })
+    .where(eq(prospectLeads.id, existing.id))
+    .returning();
+
+  return mapRowToLeadRecord(updated);
+}
+
+export async function deleteProspectLead(actor: Actor, id: string) {
+  assertCan(actor, PERMISSIONS.campaigns.manage);
+  await db.delete(prospectLeads).where(eq(prospectLeads.id, id));
+  return { ok: true };
+}
+
+export async function generateProspectMeeting(
+  actor: Actor,
+  rawInput: { detail: ProspectDetail },
+  deps: ProspeccionAiDeps & { limiter?: RateLimiter } = {},
+): Promise<ProspectMeeting> {
+  assertCan(actor, PERMISSIONS.campaigns.manage);
+  await enforceSearchLimit(actor.userId, deps.limiter);
+  return prepareMeeting(rawInput.detail, deps);
+}
+
+export async function generateProspectPrice(
+  actor: Actor,
+  rawInput: { detail: ProspectDetail; calculo: ProspectCalculo; moneda?: "€" | "$" },
+  deps: ProspeccionAiDeps & { limiter?: RateLimiter } = {},
+): Promise<ProspectPrecioIA> {
+  assertCan(actor, PERMISSIONS.campaigns.manage);
+  const calculo = parseInput(prospectCalculoSchema, rawInput.calculo);
+  await enforceSearchLimit(actor.userId, deps.limiter);
+  return recommendPrice(rawInput.detail, calculo, rawInput.moneda || "€", deps);
+}
+
+export async function exportProspectLeadsExcel(actor: Actor): Promise<{
+  buffer: Buffer;
+  filename: string;
+}> {
+  assertCan(actor, PERMISSIONS.campaigns.view);
+  const leads = await listProspectLeads(actor);
+  const headers = [
+    "Nombre",
+    "Modo",
+    "Tipo",
+    "Estado",
+    "Próximo paso",
+    "Teléfono",
+    "Correo",
+    "Web",
+    "Dirección",
+    "Puntuación",
+    "Notas",
+    "Actualizado",
+  ];
+  const rows = leads.map((l) => [
+    l.nombre,
+    l.mode,
+    l.tipo,
+    PROSPECT_STATE_LABELS[l.estado] || l.estado,
+    l.proximoPaso,
+    l.telefono,
+    l.correo,
+    l.web,
+    l.direccion,
+    l.ficha.puntuacion?.total ?? 0,
+    l.notas,
+    l.updatedAt.slice(0, 10),
+  ]);
+  const widths = [30, 12, 22, 14, 28, 16, 26, 28, 34, 12, 36, 14];
+  const buffer = createProspectsExcel(headers, rows, widths, "Buscar Clientes");
+  return {
+    buffer,
+    filename: `prospeccion-clientes-${new Date().toISOString().slice(0, 10)}.xlsx`,
   };
 }

@@ -44,14 +44,22 @@ import {
   upsertUnifiedCatalogService,
 } from "@/data/flamenco"
 import {
+  deleteProspectLead,
   generateProspectDiagnostic,
+  generateProspectMeeting,
+  generateProspectPrice,
+  getProspectPreferences,
   inspectProspectDetail,
+  listProspectLeads,
+  saveProspectPreferences,
   saveProspectToCrm,
   searchProspectsArtists,
   searchProspectsEntities,
   searchProspectsPlaces,
+  updateProspectLead,
+  upsertProspectLead,
 } from "@/data/prospeccion"
-import type { ProspectDetail } from "@/lib/prospeccion/types"
+import type { ProspectCalculo, ProspectDetail } from "@/lib/prospeccion/types"
 import { requireActor } from "@/server/session"
 
 export async function configureHostingerEmailAction(input: unknown) {
@@ -390,5 +398,57 @@ export async function saveProspectToCrmAction(input: unknown) {
   revalidatePath("/promocion")
   revalidatePath("/contactos")
   return res
+}
+
+export async function listProspectLeadsAction() {
+  const actor = await requireActor()
+  return listProspectLeads(actor)
+}
+
+export async function upsertProspectLeadAction(detail: ProspectDetail) {
+  const actor = await requireActor()
+  const res = await upsertProspectLead(actor, detail)
+  revalidatePath("/promocion")
+  return res
+}
+
+export async function updateProspectLeadAction(input: unknown) {
+  const actor = await requireActor()
+  const res = await updateProspectLead(actor, input)
+  revalidatePath("/promocion")
+  return res
+}
+
+export async function deleteProspectLeadAction(id: string) {
+  const actor = await requireActor()
+  const res = await deleteProspectLead(actor, id)
+  revalidatePath("/promocion")
+  return res
+}
+
+export async function getProspectPreferencesAction() {
+  const actor = await requireActor()
+  return getProspectPreferences(actor)
+}
+
+export async function saveProspectPreferencesAction(input: unknown) {
+  const actor = await requireActor()
+  const res = await saveProspectPreferences(actor, input)
+  revalidatePath("/promocion")
+  return res
+}
+
+export async function generateProspectMeetingAction(input: { detail: ProspectDetail }) {
+  const actor = await requireActor()
+  return generateProspectMeeting(actor, input)
+}
+
+export async function generateProspectPriceAction(input: {
+  detail: ProspectDetail
+  calculo: ProspectCalculo
+  moneda?: "€" | "$"
+}) {
+  const actor = await requireActor()
+  return generateProspectPrice(actor, input)
 }
 

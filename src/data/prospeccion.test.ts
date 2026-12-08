@@ -1,14 +1,24 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { buildDemoPrompt } from "@/lib/prospeccion/demo-prompt";
 import { markReviewComplaints, scoreProspect } from "@/lib/prospeccion/scoring";
 import { AuthError } from "@/server/errors";
 import { analyzeProspectWebsite } from "@/server/prospeccion/web";
 import { createBusiness, createUser, type TestUser } from "@/test/factories";
 import {
+  deleteProspectLead,
+  exportProspectLeadsExcel,
+  generateProspectMeeting,
+  generateProspectPrice,
+  getProspectPreferences,
   inspectProspectDetail,
+  listProspectLeads,
+  saveProspectPreferences,
   saveProspectToCrm,
   searchProspectsArtists,
   searchProspectsEntities,
   searchProspectsPlaces,
+  updateProspectLead,
+  upsertProspectLead,
 } from "./prospeccion";
 
 describe("Asistente de Buscar Clientes (Prospección)", () => {
@@ -282,5 +292,192 @@ describe("Asistente de Buscar Clientes (Prospección)", () => {
     expect(detail.agencia).toBe("Compás Booking");
     expect(detail.correo).toBe("pepe@diegocompas.example.org");
     expect(detail.telefono).toBe("611222333");
+  });
+
+  it("[PROS-08][PROS-10][PROS-11] persiste seguimiento de leads, preferencias y exporta a Excel (.xlsx)", async () => {
+    const savedPrefs = await saveProspectPreferences(owner.actor, {
+      moneda: "€",
+      implantacion: 1100,
+      cuota: 190,
+      incluye: "Asistente 24h\nAgenda automática",
+      contacto: "soniquete@soniqueteflamenco.com",
+      impuestos: "IVA no incluido.",
+    });
+    expect(savedPrefs.implantacion).toBe(1100);
+    const loadedPrefs = await getProspectPreferences(owner.actor);
+    expect(loadedPrefs.cuota).toBe(190);
+
+    const lead = await upsertProspectLead(owner.actor, {
+      id: "lead_sala_1",
+      mode: "salas",
+      nombre: "Tablao Seguimiento Test",
+      tipo: "Tablao flamenco",
+      direccion: "Sevilla, España",
+      telefono: "600777888",
+      telefonoInternacional: "+34600777888",
+      correo: "hola@tablaoseguimiento.es",
+      web: "https://tablaoseguimiento.es",
+      maps: "",
+      valoracion: 4.9,
+      resenas: 120,
+      estadoNegocio: "OPERATIONAL",
+      analisisWeb: {
+        tieneWeb: true,
+        accesible: true,
+        esRedSocial: null,
+        https: true,
+        movil: true,
+        chat: null,
+        whatsapp: null,
+        reservas: null,
+        reservaPosible: false,
+        correos: ["hola@tablaoseguimiento.es"],
+        telefonos: ["600777888"],
+        redes: {},
+        titulo: "Tablao Seguimiento",
+        descripcion: "",
+        texto: "",
+        textoContratacion: "",
+        paginasLeidas: ["https://tablaoseguimiento.es"],
+      },
+      puntuacion: { total: 65, nivel: "alta", motivos: [] },
+    });
+
+    const updated = await updateProspectLead(owner.actor, {
+      externalId: lead.externalId,
+      estado: "propuesta",
+      proximoPaso: "Enviar PDF mañana",
+      notas: "Muy interesados",
+      calculo: { mensajes: 20, perdidos: 25, reservan: 50, valor: 80 },
+      precios: { implantacion: 1200, cuota: 200 },
+      preparacion: { demo: true, movil: true },
+      addHistory: { tipo: "llamada", texto: "Llamada inicial positiva" },
+    });
+
+    expect(updated.estado).toBe("propuesta");
+    expect(updated.proximoPaso).toBe("Enviar PDF mañana");
+    expect(updated.ficha.precios?.implantacion).toBe(1200);
+    expect(updated.ficha.historial).toHaveLength(1);
+
+    const list = await listProspectLeads(owner.actor);
+    expect(list.some((l) => l.id === lead.id)).toBe(true);
+
+    const excel = await exportProspectLeadsExcel(owner.actor);
+    expect(excel.filename).toMatch(/\.xlsx$/);
+    // Firma PK de archivo ZIP/XLSX válido
+    expect(excel.buffer.subarray(0, 2).toString("utf8")).toBe("PK");
+
+    await deleteProspectLead(owner.actor, lead.id);
+    const listAfter = await listProspectLeads(owner.actor);
+    expect(listAfter.some((l) => l.id === lead.id)).toBe(false);
+  });
+
+  it("[PROS-09] genera prompt de demo, guion de reunión y precio recomendado IA", async () => {
+    const detail: Parameters<typeof buildDemoPrompt>[0] = {
+      id: "ent_demo_1",
+      mode: "entidades",
+      nombre: "Peña Flamenca El Compás",
+      tipo: "Peña Flamenca",
+      direccion: "Calle Triana 5, 41010 Sevilla, España",
+      telefono: "954111222",
+      telefonoInternacional: "+34954111222",
+      web: "https://penaelcompas.es",
+      maps: "",
+      valoracion: 4.7,
+      resenas: 90,
+      estadoNegocio: "OPERATIONAL",
+      analisisWeb: {
+        tieneWeb: true,
+        accesible: true,
+        esRedSocial: null,
+        https: true,
+        movil: true,
+        chat: null,
+        whatsapp: null,
+        reservas: null,
+        reservaPosible: false,
+        correos: [],
+        telefonos: [],
+        redes: {},
+        titulo: "Peña",
+        descripcion: "",
+        texto: "",
+        textoContratacion: "",
+        paginasLeidas: [],
+      },
+      puntuacion: { total: 55, nivel: "media", motivos: [] },
+    };
+
+    const prompt = buildDemoPrompt(detail);
+    expect(prompt).toContain("Peña Flamenca El Compás");
+    expect(prompt).toContain("Sevilla");
+
+    const meeting = await generateProspectMeeting(
+      owner.actor,
+      { detail },
+      {
+        apiKey: "fake-or",
+        model: "anthropic/claude-haiku-4.5",
+        fetchImpl: async () =>
+          new Response(
+            JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    content: JSON.stringify({
+                      llamada: "Hola, os llamo de Soniquete con Arte...",
+                      visita: "Buenos días, vengo a enseñaros...",
+                      preguntas: ["¿Cuántos mensajes recibís?", "¿Quién contesta?"],
+                      objeciones: [{ objecion: "No tenemos tiempo", respuesta: "Son 10 minutos." }],
+                    }),
+                  },
+                },
+              ],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+      },
+    );
+    expect(meeting.llamada).toContain("Soniquete");
+    expect(meeting.objeciones).toHaveLength(1);
+
+    const price = await generateProspectPrice(
+      owner.actor,
+      {
+        detail,
+        calculo: { mensajes: 20, perdidos: 25, reservan: 40, valor: 100 },
+        moneda: "€",
+      },
+      {
+        apiKey: "fake-or",
+        model: "anthropic/claude-haiku-4.5",
+        fetchImpl: async () =>
+          new Response(
+            JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    content: JSON.stringify({
+                      porcentajeRecuperado: 40,
+                      ventasRecuperadasAno: 28800,
+                      horasAhorradasAno: 365,
+                      costeHora: 15,
+                      implantacion: 1200,
+                      cuota: 200,
+                      tamano: "mediano",
+                      explicacion: "Cálculo prudente basado en su volumen.",
+                      preguntas: ["¿Cuál es vuestro caché medio?"],
+                    }),
+                  },
+                },
+              ],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+      },
+    );
+    expect(price.implantacion).toBeGreaterThan(0);
+    expect(price.cuota).toBeGreaterThan(0);
+    expect(price.moneda).toBe("€");
   });
 });

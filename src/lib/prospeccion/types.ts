@@ -130,13 +130,176 @@ export type ProspectDiagnostic = {
   fecha: string;
 };
 
+export const PROSPECT_STATES = [
+  "pendiente",
+  "contactado",
+  "demo",
+  "propuesta",
+  "ganado",
+  "descartado",
+] as const;
+export type ProspectState = (typeof PROSPECT_STATES)[number];
+
+export const PROSPECT_STATE_LABELS: Record<ProspectState, string> = {
+  pendiente: "Pendiente",
+  contactado: "Contactado",
+  demo: "Demo",
+  propuesta: "Propuesta",
+  ganado: "Ganado",
+  descartado: "Descartado",
+};
+
+export type ProspectMisterioso = {
+  enviado?: string;
+  contestado?: string;
+  nota?: string;
+};
+
+export type ProspectCalculo = {
+  mensajes: number;
+  perdidos: number;
+  reservan: number;
+  valor: number;
+};
+
+export type ProspectPreparacion = Record<string, boolean>;
+
+export type ProspectPrecios = {
+  implantacion: number;
+  cuota: number;
+};
+
+export type ProspectPrecioIA = {
+  implantacion: number;
+  cuota: number;
+  moneda: string;
+  impacto: number;
+  ventas: number;
+  porcentajeRecuperado: number;
+  horas: number;
+  costeHora: number;
+  ahorroHoras: number;
+  porcentajeImpacto: number;
+  tamano: string;
+  explicacion: string;
+  preguntas: string[];
+  calculo: ProspectCalculo;
+  modelo: string;
+  fecha: string;
+};
+
+export type ProspectMeeting = {
+  llamada: string;
+  visita: string;
+  preguntas: string[];
+  objeciones: { objecion: string; respuesta: string }[];
+  modelo: string;
+  fecha: string;
+};
+
+export type ProspectHistoryItem = {
+  fecha: string;
+  tipo: string;
+  texto: string;
+};
+
+export type ProspectPreferences = {
+  moneda: "€" | "$";
+  implantacion: number;
+  cuota: number;
+  incluye: string;
+  contacto: string;
+  impuestos: string;
+};
+
 export type ProspectDetail = ProspectCard & {
   horario?: string[];
   reseñas?: ProspectReview[];
   analisisWeb: WebAnalysisResult;
   puntuacion: ProspectScore;
   diagnostico?: ProspectDiagnostic | null;
+  reunion?: ProspectMeeting | null;
+  misterioso?: ProspectMisterioso;
+  calculo?: ProspectCalculo;
+  preparacion?: ProspectPreparacion;
+  precios?: ProspectPrecios;
+  precioIA?: ProspectPrecioIA | null;
+  estado?: ProspectState;
+  proximoPaso?: string;
+  notas?: string;
+  historial?: ProspectHistoryItem[];
+  leadId?: string;
+  savedCrmType?: string | null;
+  savedCrmId?: string | null;
 };
+
+export type ProspectLeadRecord = {
+  id: string;
+  externalId: string;
+  mode: ProspectMode;
+  nombre: string;
+  tipo: string;
+  direccion: string;
+  telefono: string;
+  correo: string;
+  web: string;
+  estado: ProspectState;
+  proximoPaso: string;
+  notas: string;
+  savedCrmType: string | null;
+  savedCrmId: string | null;
+  ficha: ProspectDetail;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export const prospectCalculoSchema = z.object({
+  mensajes: z.number().min(0).max(10_000),
+  perdidos: z.number().min(0).max(100),
+  reservan: z.number().min(0).max(100),
+  valor: z.number().min(0).max(1_000_000),
+});
+
+export const saveProspectPreferencesSchema = z.object({
+  moneda: z.enum(["€", "$"]).default("€"),
+  implantacion: z.number().min(0).max(1_000_000).default(900),
+  cuota: z.number().min(0).max(1_000_000).default(150),
+  incluye: z.string().trim().max(4000).default(""),
+  contacto: z.string().trim().max(300).default(""),
+  impuestos: z.string().trim().max(300).default("IVA no incluido."),
+});
+
+export const updateProspectLeadSchema = z.object({
+  externalId: z.string().trim().min(1).max(200),
+  estado: z.enum(PROSPECT_STATES).optional(),
+  proximoPaso: z.string().trim().max(500).optional(),
+  notas: z.string().trim().max(10_000).optional(),
+  misterioso: z
+    .object({
+      enviado: z.string().trim().max(80).optional(),
+      contestado: z.string().trim().max(80).optional(),
+      nota: z.string().trim().max(500).optional(),
+    })
+    .optional(),
+  calculo: prospectCalculoSchema.optional(),
+  preparacion: z.record(z.string(), z.boolean()).optional(),
+  precios: z
+    .object({
+      implantacion: z.number().min(0).max(1_000_000),
+      cuota: z.number().min(0).max(1_000_000),
+    })
+    .optional(),
+  precioIA: z.record(z.string(), z.unknown()).nullable().optional(),
+  diagnostico: z.record(z.string(), z.unknown()).nullable().optional(),
+  reunion: z.record(z.string(), z.unknown()).nullable().optional(),
+  addHistory: z
+    .object({
+      tipo: z.string().trim().min(1).max(60),
+      texto: z.string().trim().min(1).max(1000),
+    })
+    .optional(),
+  fichaBase: z.record(z.string(), z.unknown()).optional(),
+});
 
 export const saveProspectToCrmSchema = z.object({
   mode: z.enum(PROSPECT_MODES),

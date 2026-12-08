@@ -2119,6 +2119,12 @@ evaluación; agente de fuera de horario; y servicios con dos recursos.
   - `[PROS-05]` **Guardar en CRM**: guarda Salas/Entidades en `flamenco_venues` + `venue_contacts` (si tiene contacto) y Artistas en `flamenco_artists` + `flamenco_representatives` (si tiene representante), creando o vinculando también el contacto en `contacts` sin duplicar registros existentes.
   - `[PROS-06]` Seguridad y control de gasto: `GOOGLE_API_KEY` y la clave de OpenRouter solo se usan en el servidor; las webs analizadas pasan la comprobación anti-SSRF de direcciones públicas (`fetchPublicUrl`); todas las entradas se validan con Zod y las búsquedas/análisis llevan control de permisos (`can()`) y límite de peticiones por usuario.
   - `[PROS-07]` Pruebas unitarias en Vitest con servicios externos simulados (`fetch` inyectado), comprobando los 3 modos, extracción web, bloqueo SSRF, permisos y guardado en CRM sin duplicados.
+- [x] Fase 21 · Flujo comercial completo en «Buscar Clientes» (Seguimiento, Demo, Propuesta PDF y Excel):
+  - `[PROS-08]` Tabla `prospect_leads` (con RLS) para guardar y actualizar leads de prospección con su estado (`pendiente`, `contactado`, `demo`, `propuesta`, `ganado`, `descartado`), próximo paso, notas, historial, `misterioso`, `calculo`, `preparacion`, `precios`, `precioIA`, `diagnostico` y `reunion`.
+  - `[PROS-09]` Ficha con 4 pestañas completas para Salas, Artistas y Entidades: Paso 1 (`Investigar`), Paso 2 (`Contactar` con cliente misterioso, WhatsApp/correo editables y registro en historial), Paso 3 (`Demo` con prompt personalizado copiable, checklist de preparación y guion de reunión IA) y Paso 4 (`Propuesta` con calculadora de impacto, precio recomendado IA, precios editables y vista imprimible/PDF).
+  - `[PROS-10]` Preferencias de prospección persistidas en servidor (moneda `€`/`$`, precios base, qué incluye la oferta, contacto e impuestos).
+  - `[PROS-11]` Lista de seguimiento con filtros, edición de estado/próximo paso y exportación a `.xlsx` sin dependencias externas (`/api/prospeccion/excel`).
+  - `[PROS-12]` Vista de propuesta editable e imprimible/PDF (`/promocion/propuesta/[id]`) con los hechos observados, cuenta de impacto mensual, inversión y próximos pasos.
 
 ## Cómo se comprueba que todo funciona
 
