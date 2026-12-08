@@ -18,6 +18,7 @@ import {
   Music,
   PlayCircle,
   Plus,
+  Search,
   Send,
   Settings2,
   ShieldAlert,
@@ -80,6 +81,7 @@ import {
   type VenueKind,
 } from "@/lib/flamenco/catalog"
 import { matchesSearchQuery } from "@/lib/flamenco/search"
+import { ProspectingAssistant } from "./prospecting-assistant"
 import { SearchToolbar } from "./search-toolbar"
 import {
   configureHostingerEmailAction,
@@ -132,6 +134,7 @@ type MainSectionKey =
   | "d_simulador"
   | "e_captar_web"
   | "f_servicios_artistas"
+  | "g_buscar_clientes"
 
 type MaintenanceSubTabKey =
   | "interpretes_videos"
@@ -1099,7 +1102,7 @@ export function PromocionClient({
       ) : null}
 
       {/* ─── NIVEL 1: LOS 6 BOTONES PRINCIPALES AGRUPADOS (a - f) ─── */}
-      <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-6">
+      <div className="grid gap-2.5 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-7">
         <button
           type="button"
           onClick={() => setMainSection("a_correo")}
@@ -1238,6 +1241,29 @@ export function PromocionClient({
             </p>
             <p className="mt-0.5 text-[11px] opacity-80">
               Landing + IA + Redes + 9 Vídeos
+            </p>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setMainSection("g_buscar_clientes")}
+          className={`flex flex-col justify-between rounded-xl border p-3.5 text-left transition ${
+            mainSection === "g_buscar_clientes"
+              ? "border-amber-700 bg-amber-900 text-white shadow-sm"
+              : "border-stone-200 bg-white text-stone-800 hover:bg-stone-50"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="rounded-md bg-amber-500/20 px-2 py-0.5 text-xs font-bold uppercase">
+              g · Buscar Clientes
+            </span>
+            <Search className="size-4 shrink-0 opacity-80" />
+          </div>
+          <div className="mt-2">
+            <p className="text-sm font-bold leading-snug">Asistente de Buscar Clientes</p>
+            <p className="mt-0.5 text-[11px] opacity-80">
+              Salas, Artistas y Festivales
             </p>
           </div>
         </button>
@@ -6382,6 +6408,11 @@ export function PromocionClient({
           </div>
         </div>
       )}
+
+      {/* ═══════════════════════════════════════════════════════════════════════════════════════════════════════════
+          SECCIÓN g) ASISTENTE DE BUSCAR CLIENTES (Salas Maps + Artistas Web + Instituciones/Festivales)
+      ═══════════════════════════════════════════════════════════════════════════════════════════════════════════ */}
+      {mainSection === "g_buscar_clientes" && <ProspectingAssistant />}
 
       {/* ─── Modal de reconfirmación de bajas y protección de integridad maestro-detalle ─── */}
       <AlertDialog

@@ -43,6 +43,15 @@ import {
   updateWhatsappEvolutionGateway,
   upsertUnifiedCatalogService,
 } from "@/data/flamenco"
+import {
+  generateProspectDiagnostic,
+  inspectProspectDetail,
+  saveProspectToCrm,
+  searchProspectsArtists,
+  searchProspectsEntities,
+  searchProspectsPlaces,
+} from "@/data/prospeccion"
+import type { ProspectDetail } from "@/lib/prospeccion/types"
 import { requireActor } from "@/server/session"
 
 export async function configureHostingerEmailAction(input: unknown) {
@@ -344,6 +353,42 @@ export async function deleteVenueContactAction(id: string) {
   const actor = await requireActor()
   const res = await deleteVenueContact(actor, id)
   revalidatePath("/promocion")
+  return res
+}
+
+export async function searchProspectsPlacesAction(input: unknown) {
+  const actor = await requireActor()
+  return searchProspectsPlaces(actor, input)
+}
+
+export async function searchProspectsArtistsAction(input: unknown) {
+  const actor = await requireActor()
+  return searchProspectsArtists(actor, input)
+}
+
+export async function searchProspectsEntitiesAction(input: unknown) {
+  const actor = await requireActor()
+  return searchProspectsEntities(actor, input)
+}
+
+export async function inspectProspectDetailAction(input: unknown) {
+  const actor = await requireActor()
+  return inspectProspectDetail(actor, input)
+}
+
+export async function generateProspectDiagnosticAction(input: {
+  detail: ProspectDetail
+  signerName?: string
+}) {
+  const actor = await requireActor()
+  return generateProspectDiagnostic(actor, input)
+}
+
+export async function saveProspectToCrmAction(input: unknown) {
+  const actor = await requireActor()
+  const res = await saveProspectToCrm(actor, input)
+  revalidatePath("/promocion")
+  revalidatePath("/contactos")
   return res
 }
 
