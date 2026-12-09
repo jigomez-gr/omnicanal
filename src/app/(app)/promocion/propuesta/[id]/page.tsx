@@ -1,5 +1,9 @@
 import { notFound } from "next/navigation"
-import { getProspectLeadByIdOrExternal, getProspectPreferences } from "@/data/prospeccion"
+import {
+  getProspectLeadByIdOrExternal,
+  getProspectPreferences,
+  listProspectActivityTypes,
+} from "@/data/prospeccion"
 import { requirePageActor } from "@/server/session"
 import { PropuestaPrintable } from "./_components/propuesta-printable"
 
@@ -8,14 +12,31 @@ export default async function PropuestaPage(props: { params: Promise<{ id: strin
   const { id } = await props.params
   const decodedId = decodeURIComponent(id)
 
-  const [lead, prefs] = await Promise.all([
+  const [lead, prefs, activityTypes] = await Promise.all([
     getProspectLeadByIdOrExternal(actor, decodedId),
     getProspectPreferences(actor),
+    listProspectActivityTypes(actor),
   ])
 
   if (!lead) {
     notFound()
   }
 
-  return <PropuestaPrintable lead={lead} prefs={prefs} signerName={actor.name || "Equipo Soniquete con Arte"} />
+  const matchedActivity = activityTypes.find(
+    (t) =>
+      (lead.ficha.activityTypeId && t.id === lead.ficha.activityTypeId) ||
+      (lead.ficha.activityTypeName && t.nombre === lead.ficha.activityTypeName),
+  )
+
+  const effectivePrefs = matchedActivity?.contactoFirma
+    ? { ...prefs, contacto: matchedActivity.contactoFirma }
+    : prefs
+
+  return (
+    <PropuestaPrintable
+      lead={lead}
+      prefs={effectivePrefs}
+      signerName={actor.name || (matchedActivity && !matchedActivity.esFlamenco ? matchedActivity.nombre : "Equipo Soniquete con Arte")}
+    />
+  )
 }

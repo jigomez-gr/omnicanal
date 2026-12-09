@@ -314,6 +314,9 @@ export type ProspectActivityTypeRecord = {
   paisPorDefecto: string;
   ciudadesSugeridas: string[];
   enfoqueIa: string;
+  promptIa: string;
+  mensajeBase: string;
+  contactoFirma: string;
   activo: boolean;
   orden: number;
   createdAt: string;
@@ -328,9 +331,28 @@ export const activityTypeInputSchema = z.object({
   paisPorDefecto: z.string().trim().min(1).max(80).default("España"),
   ciudadesSugeridas: z.array(z.string().trim().min(1).max(80)).max(20).default([]),
   enfoqueIa: z.string().trim().max(600).optional().default(""),
+  promptIa: z.string().trim().max(3000).optional().default(""),
+  mensajeBase: z.string().trim().max(2000).optional().default(""),
+  contactoFirma: z.string().trim().max(300).optional().default(""),
   activo: z.boolean().optional().default(true),
   orden: z.number().int().min(0).max(999).optional().default(10),
 });
+
+export function renderActivityMessageTemplate(
+  template: string,
+  detail: { nombre: string; direccion?: string; residencia?: string; ubicacion?: string },
+): string {
+  if (!template.trim()) return "";
+  const rawLoc = detail.residencia || detail.ubicacion || detail.direccion || "";
+  const parts = rawLoc
+    .split(",")
+    .map((p) => p.trim().replace(/^\d{4,5}\s*/, "").trim())
+    .filter(Boolean);
+  const ciudad = (parts.length >= 2 ? parts[parts.length - 2] : parts[0]) || "";
+  return template
+    .replace(/\{nombre\}/gi, detail.nombre)
+    .replace(/\{ciudad\}/gi, ciudad || "vuestra ciudad");
+}
 
 export const saveProspectToCrmSchema = z.object({
   mode: z.enum(PROSPECT_MODES),

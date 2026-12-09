@@ -49,6 +49,7 @@ import {
   ENTITY_CATEGORIES_FILTER,
   PROSPECT_STATES,
   PROSPECT_STATE_LABELS,
+  renderActivityMessageTemplate,
   type ProspectActivityTypeRecord,
   type ProspectCalculo,
   type ProspectCard,
@@ -149,6 +150,9 @@ export function ProspectingAssistant() {
   const [actPais, setActPais] = useState("España")
   const [actCiudades, setActCiudades] = useState("")
   const [actEnfoqueIa, setActEnfoqueIa] = useState("")
+  const [actPromptIa, setActPromptIa] = useState("")
+  const [actMensajeBase, setActMensajeBase] = useState("")
+  const [actContactoFirma, setActContactoFirma] = useState("")
   const [prefs, setPrefs] = useState<ProspectPreferences>({
     moneda: "€",
     implantacion: 900,
@@ -222,9 +226,17 @@ export function ProspectingAssistant() {
     setFichaTab("investigar")
     setDiagnostic(detail.diagnostico ?? null)
     setMeeting(detail.reunion ?? null)
-    setWaDraft(detail.diagnostico?.whatsapp ?? "")
+    const matchedAct = activityTypes.find(
+      (t) =>
+        (detail.activityTypeId && t.id === detail.activityTypeId) ||
+        (detail.activityTypeName && t.nombre === detail.activityTypeName),
+    )
+    const fallbackMsg = matchedAct?.mensajeBase
+      ? renderActivityMessageTemplate(matchedAct.mensajeBase, detail)
+      : ""
+    setWaDraft(detail.diagnostico?.whatsapp || fallbackMsg)
     setEmailSubjectDraft(detail.diagnostico?.correo?.asunto ?? "")
-    setEmailBodyDraft(detail.diagnostico?.correo?.cuerpo ?? "")
+    setEmailBodyDraft(detail.diagnostico?.correo?.cuerpo || fallbackMsg)
     setEstadoDraft(detail.estado ?? "pendiente")
     setProximoPasoDraft(detail.proximoPaso ?? "")
     setNotasDraft(detail.notas ?? "")
@@ -566,6 +578,9 @@ export function ProspectingAssistant() {
         .map((s) => s.trim())
         .filter(Boolean),
       enfoqueIa: actEnfoqueIa,
+      promptIa: actPromptIa,
+      mensajeBase: actMensajeBase,
+      contactoFirma: actContactoFirma,
     }
     try {
       if (editingActivityId) {
@@ -582,6 +597,9 @@ export function ProspectingAssistant() {
       setActPais("España")
       setActCiudades("")
       setActEnfoqueIa("")
+      setActPromptIa("")
+      setActMensajeBase("")
+      setActContactoFirma("")
       await refreshLeadsAndPrefs()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "No se pudo guardar el tipo de actividad.")
@@ -1120,6 +1138,9 @@ export function ProspectingAssistant() {
                       setActPais("España")
                       setActCiudades("")
                       setActEnfoqueIa("")
+                      setActPromptIa("")
+                      setActMensajeBase("")
+                      setActContactoFirma("")
                     }}
                     className="text-xs"
                   >
@@ -1176,13 +1197,48 @@ export function ProspectingAssistant() {
                 </div>
                 <div className="space-y-1 sm:col-span-2">
                   <Label htmlFor="act-enfoque" className="text-xs">
-                    Descripción / Enfoque para la IA (opcional)
+                    Descripción / Enfoque de búsqueda (opcional)
                   </Label>
                   <Input
                     id="act-enfoque"
                     value={actEnfoqueIa}
                     onChange={(e) => setActEnfoqueIa(e.target.value)}
-                    placeholder="Ej. Clínicas con alto volumen de citas por WhatsApp y web."
+                    placeholder="Ej. Centros con clases diarias y reservas por WhatsApp."
+                  />
+                </div>
+                <div className="space-y-1 sm:col-span-2">
+                  <Label htmlFor="act-prompt-ia" className="text-xs">
+                    Prompt / Instrucciones para la IA de este tipo (qué ofreces y cómo hablarles)
+                  </Label>
+                  <Textarea
+                    id="act-prompt-ia"
+                    rows={3}
+                    value={actPromptIa}
+                    onChange={(e) => setActPromptIa(e.target.value)}
+                    placeholder="Ej. Ofrecemos un asistente de IA que responde dudas sobre clases y horarios por WhatsApp y web, agenda pruebas y envía recordatorios..."
+                  />
+                </div>
+                <div className="space-y-1 sm:col-span-2">
+                  <Label htmlFor="act-mensaje-base" className="text-xs">
+                    Mensaje base para el cliente (opcional; puedes usar {"{nombre}"} y {"{ciudad}"})
+                  </Label>
+                  <Textarea
+                    id="act-mensaje-base"
+                    rows={2}
+                    value={actMensajeBase}
+                    onChange={(e) => setActMensajeBase(e.target.value)}
+                    placeholder="Ej. Hola equipo de {nombre}, os escribimos desde ReagrupamientoAI..."
+                  />
+                </div>
+                <div className="space-y-1 sm:col-span-2">
+                  <Label htmlFor="act-contacto-firma" className="text-xs">
+                    Contacto / Firma para mensajes y propuestas PDF de este tipo
+                  </Label>
+                  <Input
+                    id="act-contacto-firma"
+                    value={actContactoFirma}
+                    onChange={(e) => setActContactoFirma(e.target.value)}
+                    placeholder="Ej. reagrupamientoAI@reagrupamientoAI.com · reagrupamientoAI.com"
                   />
                 </div>
               </div>
@@ -1247,6 +1303,9 @@ export function ProspectingAssistant() {
                         setActPais(t.paisPorDefecto)
                         setActCiudades(t.ciudadesSugeridas.join(", "))
                         setActEnfoqueIa(t.enfoqueIa)
+                        setActPromptIa(t.promptIa || "")
+                        setActMensajeBase(t.mensajeBase || "")
+                        setActContactoFirma(t.contactoFirma || "")
                       }}
                       className="text-xs"
                     >
@@ -1504,7 +1563,7 @@ export function ProspectingAssistant() {
 
       {/* MODAL DE FICHA CON LAS 4 PESTAÑAS */}
       <Dialog open={Boolean(selectedDetail)} onOpenChange={(open) => !open && setSelectedDetail(null)}>
-        <DialogContent className="max-h-[92vh] max-w-4xl overflow-y-auto">
+        <DialogContent className="max-h-[92vh] w-[95vw] max-w-4xl overflow-y-auto sm:max-w-4xl">
           {selectedDetail && (
             <>
               <DialogHeader>
@@ -1912,12 +1971,22 @@ export function ProspectingAssistant() {
                         type="button"
                         size="sm"
                         variant="outline"
-                        onClick={() => copyText(buildDemoPrompt(selectedDetail), "Prompt de demo")}
+                        onClick={() =>
+                          copyText(
+                            buildDemoPrompt(selectedDetail, selectedActivity),
+                            "Prompt de demo",
+                          )
+                        }
                       >
                         <Copy className="mr-1.5 size-3.5" /> Copiar prompt
                       </Button>
                     </div>
-                    <Textarea readOnly rows={8} value={buildDemoPrompt(selectedDetail)} className="font-mono text-xs" />
+                    <Textarea
+                      readOnly
+                      rows={8}
+                      value={buildDemoPrompt(selectedDetail, selectedActivity)}
+                      className="font-mono text-xs"
+                    />
                   </div>
 
                   <div className="rounded-lg border bg-stone-50 p-3.5">

@@ -190,6 +190,13 @@
       "when": 1796804395637,
       "tag": "0026_prospect_activity_types",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796806281490,
+      "tag": "0027_activity_type_prompts",
+      "breakpoints": true
     }
   ]
 }

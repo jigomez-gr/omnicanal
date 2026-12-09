@@ -533,14 +533,33 @@ Extrae en JSON estricto lo que aparezca realmente (si no aparece, deja ""):
   }
 }
 
+export type ActivityAiContext = {
+  nombre?: string;
+  esFlamenco?: boolean;
+  enfoqueIa?: string;
+  promptIa?: string;
+  mensajeBase?: string;
+  contactoFirma?: string;
+};
+
 export async function diagnoseProspect(
   detail: ProspectDetail,
   signerName: string,
   deps: ProspeccionAiDeps = {},
+  activityCtx?: ActivityAiContext | null,
 ): Promise<ProspectDiagnostic> {
+  const isCustomActivity = activityCtx && activityCtx.esFlamenco === false;
+  const firma = [signerName || (isCustomActivity ? activityCtx?.nombre || "Equipo" : "Equipo Soniquete con Arte"), activityCtx?.contactoFirma]
+    .filter(Boolean)
+    .join(" · ");
   const w = detail.analisisWeb;
   const lines = [
-    `Mi nombre / firma: ${signerName || "Equipo Soniquete con Arte"}`,
+    `Mi nombre / firma: ${firma}`,
+    ...(activityCtx?.nombre ? [`Actividad / Sector elegido: ${activityCtx.nombre}`] : []),
+    ...(activityCtx?.enfoqueIa ? [`Enfoque de la actividad: ${activityCtx.enfoqueIa}`] : []),
+    ...(activityCtx?.mensajeBase
+      ? [`Plantilla / referencia de mensaje base del usuario: ${activityCtx.mensajeBase}`]
+      : []),
     "",
     `PROSPECTO: ${detail.nombre}`,
     `Modo / Tipo: ${detail.mode} · ${detail.tipo || "no indicado"}`,
@@ -567,13 +586,19 @@ export async function diagnoseProspect(
     `Extracto web: ${w.texto || w.textoContratacion || "(sin texto)"}`,
   ];
 
-  const sistema = `Eres asesor comercial de una agencia de promoción de artistas flamencos («Soniquete con Arte»).
-Analizas los datos reales de una sala, artista o entidad cultural para preparar el primer contacto.
+  const rolBase = isCustomActivity
+    ? activityCtx?.promptIa?.trim() ||
+      `Eres asesor comercial especializado en «${activityCtx?.nombre || "este sector"}». Analizas los datos reales del negocio para ofrecerles soluciones digitales y asistentes de IA adaptados a su actividad (NO menciones flamenco ni Soniquete con Arte).`
+    : `Eres asesor comercial de una agencia de promoción de artistas flamencos («Soniquete con Arte»).${activityCtx?.promptIa?.trim() ? `\nInstrucciones adicionales de esta actividad: ${activityCtx.promptIa.trim()}` : ""}`;
+
+  const sistema = `${rolBase}
+Analizas los datos reales de este prospecto para preparar el primer contacto.
 Reglas:
-- Español de España, trato cercano y profesional, sin exclamaciones ni frases vacías.
-- Menciona un dato real del prospecto (su programación, su trayectoria, su web o su ubicación).
+- Español cercano y profesional, sin exclamaciones vacías ni exageraciones.
+- Menciona un dato real del prospecto (su actividad, su web, su valoración o su ubicación).
+- Si hay una plantilla de mensaje base del usuario, úsala como referencia de tono y propuesta adaptándola a este negocio concreto.
 - Redacta un mensaje corto para WhatsApp (45-70 palabras) y un correo (asunto corto + cuerpo 70-120 palabras).
-- Firma con el nombre que te paso.
+- Firma con el nombre y contacto que te paso.
 - Responde SOLO con JSON válido:
 {
   "oportunidad": "alta" | "media" | "baja",
@@ -649,8 +674,14 @@ function formatDetailSummaryForAi(detail: ProspectDetail): string {
 export async function prepareMeeting(
   detail: ProspectDetail,
   deps: ProspeccionAiDeps = {},
+  activityCtx?: ActivityAiContext | null,
 ): Promise<ProspectMeeting> {
-  const sistema = `Ayudas a un profesional que ofrece a salas, artistas y entidades culturales un asistente de IA y servicios digitales («Soniquete con Arte»). Va a llamar o a visitar a este prospecto para enseñarle una demo hecha con su nombre.
+  const isCustomActivity = activityCtx && activityCtx.esFlamenco === false;
+  const intro = isCustomActivity
+    ? `Ayudas a un profesional que ofrece soluciones y asistentes de IA para el sector «${activityCtx?.nombre || "este negocio"}»${activityCtx?.promptIa ? `. Contexto: ${activityCtx.promptIa}` : ""}. Va a llamar o visitar a este prospecto para enseñarle una demo hecha con su nombre.`
+    : `Ayudas a un profesional que ofrece a salas, artistas y entidades culturales un asistente de IA y servicios digitales («Soniquete con Arte»). Va a llamar o a visitar a este prospecto para enseñarle una demo hecha con su nombre.`;
+
+  const sistema = `${intro}
 
 Prepárale, con los datos reales que te paso:
 1. Un guion de llamada corto (60-90 palabras): quién es, por qué llama (algo concreto y real), y pedir 10 minutos para enseñarle la demo.

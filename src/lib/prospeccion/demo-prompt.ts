@@ -1,18 +1,24 @@
 import type { ProspectDetail } from "./types";
 
-export function buildDemoPrompt(d: ProspectDetail): string {
+export function buildDemoPrompt(
+  d: ProspectDetail,
+  activityContext?: { nombre?: string; promptIa?: string; esFlamenco?: boolean } | null,
+): string {
   const ciudad =
     (d.direccion || "")
       .split(",")
       .slice(-2, -1)[0]
       ?.replace(/\d{4,5}/, "")
       .trim() || "";
-  const tipo = (d.tipo || "").toLowerCase();
+  const tipo = (d.tipo || activityContext?.nombre || "").toLowerCase();
   const w = d.analisisWeb;
   const webPropia = Boolean(d.web && !(w.esRedSocial && !w.accesible));
 
   const lineas: string[] = [
     `Adapta esta app a «${d.nombre}», ${tipo ? `un perfil de ${tipo}` : "un negocio"}${ciudad ? ` de ${ciudad}` : ""}.`,
+    ...(activityContext && activityContext.esFlamenco === false && activityContext.promptIa
+      ? [`Contexto de la solución: ${activityContext.promptIa}`]
+      : []),
     "",
     "- Pon su nombre en la web, en el panel y en el asistente.",
     webPropia

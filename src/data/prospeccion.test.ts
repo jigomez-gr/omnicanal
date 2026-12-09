@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildDemoPrompt } from "@/lib/prospeccion/demo-prompt";
 import { markReviewComplaints, scoreProspect } from "@/lib/prospeccion/scoring";
+import { renderActivityMessageTemplate } from "@/lib/prospeccion/types";
 import { AuthError } from "@/server/errors";
 import { analyzeProspectWebsite } from "@/server/prospeccion/web";
 import { createBusiness, createUser, type TestUser } from "@/test/factories";
@@ -9,6 +10,7 @@ import {
   deleteProspectActivityType,
   deleteProspectLead,
   exportProspectLeadsExcel,
+  generateProspectDiagnostic,
   generateProspectMeeting,
   generateProspectPrice,
   getProspectPreferences,
@@ -614,5 +616,100 @@ describe("Asistente de Buscar Clientes (Prospección)", () => {
     await deleteProspectActivityType(owner.actor, created.id);
     const afterDelete = await listProspectActivityTypes(owner.actor);
     expect(afterDelete.some((t) => t.id === created.id)).toBe(false);
+  });
+
+  it("[PROS-15] usa promptIa, mensajeBase y contactoFirma propios en diagnóstico sin mencionar flamenco", async () => {
+    const yogaAct = await createProspectActivityType(owner.actor, {
+      nombre: "Escuelas de Yoga en Puerto Rico",
+      tiposNegocio: ["Escuelas de Yoga"],
+      paisPorDefecto: "Puerto Rico",
+      ciudadesSugeridas: ["San Juan", "Carolina"],
+      promptIa: "Ofrecemos asistentes IA de ReagrupamientoAI para automatizar reservas de clases de yoga.",
+      mensajeBase: "Hola {nombre} en {ciudad}, somos ReagrupamientoAI.",
+      contactoFirma: "reagrupamientoAI@reagrupamientoAI.com · reagrupamientoAI.com",
+    });
+
+    const rendered = renderActivityMessageTemplate(yogaAct.mensajeBase, {
+      nombre: "En Balance",
+      direccion: "Av. Roberto Sánchez Vilella, Carolina, 00984, Puerto Rico",
+    });
+    expect(rendered).toBe("Hola En Balance en Carolina, somos ReagrupamientoAI.");
+
+    let capturedBody = "";
+    const diag = await generateProspectDiagnostic(
+      owner.actor,
+      {
+        detail: {
+          id: "place_yoga_1",
+          mode: "salas",
+          nombre: "En Balance",
+          tipo: "Centro de bienestar",
+          direccion: "Carolina, Puerto Rico",
+          telefono: "(787) 479-1074",
+          telefonoInternacional: "+1 787-479-1074",
+          web: "https://enbalance.pr",
+          maps: "",
+          valoracion: 5,
+          resenas: 34,
+          estadoNegocio: "OPERATIONAL",
+          activityTypeId: yogaAct.id,
+          activityTypeName: yogaAct.nombre,
+          analisisWeb: {
+            tieneWeb: true,
+            accesible: true,
+            esRedSocial: null,
+            https: true,
+            movil: true,
+            chat: null,
+            whatsapp: null,
+            reservas: null,
+            reservaPosible: false,
+            correos: [],
+            telefonos: [],
+            redes: {},
+            titulo: "En Balance",
+            descripcion: "",
+            texto: "Clases de yoga y pilates.",
+            textoContratacion: "",
+            paginasLeidas: [],
+          },
+          puntuacion: { total: 40, nivel: "media", motivos: [] },
+        },
+      },
+      {
+        apiKey: "fake-or",
+        model: "anthropic/claude-haiku-4.5",
+        fetchImpl: async (_url, init) => {
+          capturedBody = String(init?.body ?? "");
+          return new Response(
+            JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    content: JSON.stringify({
+                      oportunidad: "alta",
+                      motivo_oportunidad: "Sin chat en web.",
+                      resumen: "Centro de yoga en Carolina.",
+                      resenas: { bueno: ["Excelente atención"], malo: [], quejas_atencion: null },
+                      diagnostico: [{ titulo: "Reservas", detalle: "Automatizar clases por WhatsApp." }],
+                      mensaje_whatsapp: "Hola equipo de En Balance, os escribo desde ReagrupamientoAI.",
+                      correo: { asunto: "Asistente para En Balance", cuerpo: "Hola..." },
+                    }),
+                  },
+                },
+              ],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        },
+      },
+    );
+
+    expect(capturedBody).toContain("reagrupamientoAI@reagrupamientoAI.com");
+    expect(capturedBody).toContain("ReagrupamientoAI");
+    expect(capturedBody).not.toContain("Soniquete con Arte");
+    expect(diag.whatsapp).toContain("ReagrupamientoAI");
+
+    await deleteProspectActivityType(owner.actor, yogaAct.id);
   });
 });

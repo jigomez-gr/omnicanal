@@ -234,7 +234,10 @@ export async function generateProspectDiagnostic(
 ): Promise<ProspectDiagnostic> {
   assertCan(actor, PERMISSIONS.campaigns.manage);
   await enforceSearchLimit(actor.userId, deps.limiter);
-  return diagnoseProspect(rawInput.detail, rawInput.signerName || actor.name || "Equipo Soniquete con Arte", deps);
+  const act = await resolveActivityContextForDetail(rawInput.detail);
+  const defaultSigner =
+    act && !act.esFlamenco ? actor.name || act.nombre : actor.name || "Equipo Soniquete con Arte";
+  return diagnoseProspect(rawInput.detail, rawInput.signerName || defaultSigner, deps, act);
 }
 
 export async function saveProspectToCrm(actor: Actor, rawInput: unknown) {
@@ -670,7 +673,8 @@ export async function generateProspectMeeting(
 ): Promise<ProspectMeeting> {
   assertCan(actor, PERMISSIONS.campaigns.manage);
   await enforceSearchLimit(actor.userId, deps.limiter);
-  return prepareMeeting(rawInput.detail, deps);
+  const act = await resolveActivityContextForDetail(rawInput.detail);
+  return prepareMeeting(rawInput.detail, deps, act);
 }
 
 export async function generateProspectPrice(
@@ -738,11 +742,32 @@ function mapActivityRow(row: typeof prospectActivityTypes.$inferSelect): Prospec
     paisPorDefecto: row.paisPorDefecto,
     ciudadesSugeridas: Array.isArray(row.ciudadesSugeridas) ? row.ciudadesSugeridas : [],
     enfoqueIa: row.enfoqueIa,
+    promptIa: row.promptIa,
+    mensajeBase: row.mensajeBase,
+    contactoFirma: row.contactoFirma,
     activo: row.activo,
     orden: row.orden,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
+}
+
+async function resolveActivityContextForDetail(
+  detail: ProspectDetail,
+): Promise<ProspectActivityTypeRecord | null> {
+  if (detail.activityTypeId) {
+    const byId = await findActivityTypeById(detail.activityTypeId);
+    if (byId) return byId;
+  }
+  if (detail.activityTypeName) {
+    const [byName] = await db
+      .select()
+      .from(prospectActivityTypes)
+      .where(ilike(prospectActivityTypes.nombre, detail.activityTypeName))
+      .limit(1);
+    if (byName) return mapActivityRow(byName);
+  }
+  return null;
 }
 
 async function ensureDefaultFlamencoActivityType(): Promise<void> {
@@ -766,6 +791,9 @@ async function ensureDefaultFlamencoActivityType(): Promise<void> {
       paisPorDefecto: "España",
       ciudadesSugeridas: ["San Juan", "Ponce", "Mayagüez", "Caguas", "Bayamón", "Arecibo", "Carolina"],
       enfoqueIa: "Flamenco, copla, saetas y programación musical en teatros, tablaos, peñas y festivales.",
+      promptIa: "",
+      mensajeBase: "",
+      contactoFirma: "soniqueteflamenco@soniqueteflamenco.com · soniqueteflamenco.com",
       activo: true,
       orden: 0,
     })
@@ -808,6 +836,9 @@ export async function createProspectActivityType(
       paisPorDefecto: input.paisPorDefecto,
       ciudadesSugeridas: input.ciudadesSugeridas,
       enfoqueIa: input.enfoqueIa,
+      promptIa: input.promptIa,
+      mensajeBase: input.mensajeBase,
+      contactoFirma: input.contactoFirma,
       activo: input.activo,
       orden: input.orden,
     })
@@ -842,6 +873,9 @@ export async function updateProspectActivityType(
       paisPorDefecto: input.paisPorDefecto,
       ciudadesSugeridas: input.ciudadesSugeridas,
       enfoqueIa: input.enfoqueIa,
+      promptIa: input.promptIa,
+      mensajeBase: input.mensajeBase,
+      contactoFirma: input.contactoFirma,
       activo: existing.esFlamenco ? true : input.activo,
       orden: input.orden,
       updatedAt: new Date(),

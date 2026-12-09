@@ -2128,6 +2128,7 @@ evaluación; agente de fuera de horario; y servicios con dos recursos.
 - [x] Fase 22 · Tipos / Actividades configurables en «Buscar Clientes»:
   - `[PROS-13]` Tabla `prospect_activity_types` (con RLS) para crear, editar y borrar tipos/actividades de prospección (nombre, tipos de negocio/recinto sugeridos, país por defecto, ciudades sugeridas y enfoque IA), conservando el tipo por defecto «Flamenco y Música en vivo» intacto y protegido frente a borrado accidental.
   - `[PROS-14]` Selector de Actividad / Tipo en el buscador de `g · Buscar Clientes` y filtro por actividad en la Lista de seguimiento, adaptando las búsquedas en Maps y con IA al tipo elegido sin alterar las búsquedas de flamenco.
+  - `[PROS-15]` Cada Tipo / Actividad puede definir su propio `promptIa`, `mensajeBase` (con `{nombre}` y `{ciudad}`) y `contactoFirma` (ej. `reagrupamientoAI@reagrupamientoAI.com · reagrupamientoAI.com`), que personalizan el diagnóstico IA, los mensajes, la reunión, el prompt de demo y la propuesta PDF.
 
 ## Cómo se comprueba que todo funciona
 
