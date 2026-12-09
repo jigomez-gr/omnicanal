@@ -25,6 +25,7 @@ import {
   integrationSettings,
   paymentRecords,
   paymentSettings,
+  prospectActivityTypes,
   representativeArtists,
   representatives,
   resources,
@@ -160,19 +161,7 @@ const createRepresentativeSchema = z.object({
 
 const createVenueSchema = z.object({
   name: z.string().trim().min(1, "El nombre de la sala o entidad es obligatorio.").max(180),
-  kind: z
-    .enum([
-      "sala_flamenco",
-      "tablao",
-      "sala_conciertos",
-      "administracion",
-      "ateneo",
-      "pena_flamenca",
-      "teatro",
-      "festival",
-      "centro_cultural",
-    ])
-    .default("sala_flamenco"),
+  kind: z.string().trim().min(1).max(120).default("sala_flamenco"),
   city: z.string().trim().max(120).default("Madrid"),
   province: z.string().trim().max(120).default("Madrid"),
   country: z.string().trim().max(80).default("España"),
@@ -806,6 +795,7 @@ export async function getFlamencoHubSnapshot(actor: Actor) {
     artistMonthFeatureRows,
     representativeArtistRows,
     venueContactRows,
+    activityTypeRows,
   ] = await Promise.all([
     db.select().from(artists).orderBy(desc(artists.createdAt)),
     db.select().from(representatives).orderBy(desc(representatives.createdAt)),
@@ -824,6 +814,7 @@ export async function getFlamencoHubSnapshot(actor: Actor) {
     db.select().from(artistMonthFeatures).orderBy(desc(artistMonthFeatures.year), desc(artistMonthFeatures.month)),
     db.select().from(representativeArtists),
     db.select().from(contactossalas).orderBy(asc(contactossalas.createdAt)),
+    db.select().from(prospectActivityTypes).orderBy(asc(prospectActivityTypes.orden), asc(prospectActivityTypes.nombre)),
   ])
 
   const vapiRow = vapiRowList[0]
@@ -859,6 +850,7 @@ export async function getFlamencoHubSnapshot(actor: Actor) {
     digitalPackPresets: ARTIST_DIGITAL_PACK_PRESETS,
     hostingerMailbox,
     catalogServices: serviceRows,
+    activityTypes: activityTypeRows,
     urls: {
       landingUrl: getFlamencoLandingUrl(),
       crmUrl: getFlamencoCrmUrl(),

@@ -309,7 +309,7 @@ export function PromocionClient({
   // ─── b.3) ABM Salas, Ateneos y Admón. ───
   const [editingVenueId, setEditingVenueId] = useState<string | null>(null)
   const [venueName, setVenueName] = useState("")
-  const [venueKind, setVenueKind] = useState<VenueKind>("sala_flamenco")
+  const [venueKind, setVenueKind] = useState<string>("sala_flamenco")
   const [venueCountryCode, setVenueCountryCode] = useState("ES")
   const [venueCountryName, setVenueCountryName] = useState("España")
   const [venueCity, setVenueCity] = useState("Madrid")
@@ -4488,13 +4488,39 @@ export function PromocionClient({
                     <select
                       className="w-full rounded-md border px-3 py-2 text-sm bg-white"
                       value={venueKind}
-                      onChange={(e) => setVenueKind(e.target.value as VenueKind)}
+                      onChange={(e) => setVenueKind(e.target.value)}
                     >
-                      {Object.entries(VENUE_KIND_LABELS).map(([k, v]) => (
-                        <option key={k} value={k}>
-                          {v}
-                        </option>
-                      ))}
+                      <optgroup label="Tipos base (Flamenco)">
+                        {Object.entries(VENUE_KIND_LABELS).map(([k, v]) => (
+                          <option key={k} value={k}>
+                            {v}
+                          </option>
+                        ))}
+                      </optgroup>
+                      {snapshot.activityTypes.length > 0 && (
+                        <optgroup label="Tipos / Actividades añadidos">
+                          {Array.from(
+                            new Set(
+                              snapshot.activityTypes.flatMap((t) => [
+                                t.nombre,
+                                ...(Array.isArray(t.tiposNegocio) ? t.tiposNegocio : []),
+                              ]),
+                            ),
+                          )
+                            .filter((label) => !(label in VENUE_KIND_LABELS))
+                            .map((label) => (
+                              <option key={label} value={label}>
+                                {label}
+                              </option>
+                            ))}
+                        </optgroup>
+                      )}
+                      {!(venueKind in VENUE_KIND_LABELS) &&
+                        !snapshot.activityTypes.some(
+                          (t) =>
+                            t.nombre === venueKind ||
+                            (Array.isArray(t.tiposNegocio) && t.tiposNegocio.includes(venueKind)),
+                        ) && <option value={venueKind}>{venueKind}</option>}
                     </select>
                   </div>
                   <div>

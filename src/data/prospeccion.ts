@@ -60,8 +60,9 @@ async function enforceSearchLimit(userId: string, limiter?: RateLimiter): Promis
   }
 }
 
-function mapToVenueKind(tipo: string, mode: "salas" | "entidades"): VenueKind {
-  const t = tipo.toLowerCase();
+function mapToVenueKind(tipo: string, mode: "salas" | "entidades"): string {
+  const clean = tipo.trim();
+  const t = clean.toLowerCase();
   if (/administraci|ayuntamiento|diputaci|consejer|ministerio/.test(t)) return "administracion";
   if (/ateneo/.test(t)) return "ateneo";
   if (/pe[ñn]a/.test(t)) return "pena_flamenca";
@@ -69,6 +70,9 @@ function mapToVenueKind(tipo: string, mode: "salas" | "entidades"): VenueKind {
   if (/festival/.test(t)) return "festival";
   if (/tablao/.test(t)) return "tablao";
   if (/concierto/.test(t)) return "sala_conciertos";
+  if (/sala.*flamenc/.test(t)) return "sala_flamenco";
+  if (/centro.*cultural/.test(t)) return "centro_cultural";
+  if (clean) return clean.slice(0, 120);
   return mode === "entidades" ? "ateneo" : "sala_flamenco";
 }
 
