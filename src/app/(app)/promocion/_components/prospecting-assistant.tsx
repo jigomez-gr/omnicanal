@@ -60,22 +60,29 @@ import {
   type ProspectPreferences,
   type ProspectState,
 } from "@/lib/prospeccion/types"
-import {
-  deleteProspectLeadAction,
-  generateProspectDiagnosticAction,
-  generateProspectMeetingAction,
-  generateProspectPriceAction,
-  getProspectPreferencesAction,
-  inspectProspectDetailAction,
-  listProspectLeadsAction,
-  saveProspectPreferencesAction,
-  saveProspectToCrmAction,
-  searchProspectsArtistsAction,
-  searchProspectsEntitiesAction,
-  searchProspectsPlacesAction,
-  updateProspectLeadAction,
-  upsertProspectLeadAction,
-} from "../actions"
+
+async function callProspeccionApi<T>(action: string, payload?: unknown): Promise<T> {
+  const res = await fetch("/api/prospeccion", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action, payload }),
+  })
+  const json = (await res.json().catch(() => ({}))) as T & { error?: string }
+  if (!res.ok) {
+    throw new Error(json?.error || `Error en la operación (${res.status}).`)
+  }
+  return json
+}
+
+const PR_TOUR_CITIES = ["San Juan", "Ponce", "Mayagüez", "Caguas", "Bayamón", "Arecibo", "Carolina"] as const
+const MUSIC_VENUE_PRESETS = [
+  "Teatro",
+  "Sala de conciertos",
+  "Centro de bellas artes",
+  "Auditorio",
+  "Club de música en vivo",
+  "Tablao flamenco",
+] as const
 
 type SubView = "buscador" | "seguimiento" | "preferencias"
 type FichaTab = "investigar" | "contactar" | "demo" | "propuesta"
@@ -160,8 +167,8 @@ export function ProspectingAssistant() {
   const refreshLeadsAndPrefs = async () => {
     try {
       const [loadedLeads, loadedPrefs] = await Promise.all([
-        listProspectLeadsAction(),
-        getProspectPreferencesAction(),
+        callProspeccionApi<ProspectLeadRecord[]>("list_leads"),
+        callProspeccionApi<ProspectPreferences>("get_prefs"),
       ])
       setLeads(loadedLeads)
       setPrefs(loadedPrefs)
@@ -172,7 +179,10 @@ export function ProspectingAssistant() {
 
   useEffect(() => {
     let cancelled = false
-    Promise.all([listProspectLeadsAction(), getProspectPreferencesAction()])
+    Promise.all([
+      callProspeccionApi<ProspectLeadRecord[]>("list_leads"),
+      callProspeccionApi<ProspectPreferences>("get_prefs"),
+    ])
       .then(([loadedLeads, loadedPrefs]) => {
         if (cancelled) return
         setLeads(loadedLeads)
@@ -216,12 +226,15 @@ export function ProspectingAssistant() {
     startTransition(async () => {
       try {
         if (mode === "salas") {
-          const res = await searchProspectsPlacesAction({
-            tipo: salaTipo,
-            ciudad: salaCiudad,
-            pais: salaPais,
-            token: loadMoreToken,
-          })
+          const res = await callProspeccionApi<{ negocios: ProspectCard[]; siguiente: string | null }>(
+            "search_places",
+            {
+              tipo: salaTipo,
+              ciudad: salaCiudad,
+              pais: salaPais,
+              token: loadMoreToken,
+            },
+          )
           setResults((prev) => (loadMoreToken ? [...prev, ...res.negocios] : res.negocios))
           setNextToken(res.siguiente)
           if (!loadMoreToken && res.negocios.length === 0) {
@@ -231,7 +244,7 @@ export function ProspectingAssistant() {
         }
 
         if (mode === "artistas") {
-          const res = await searchProspectsArtistsAction({
+          const res = await callProspeccionApi<{ negocios: ProspectCard[]; siguiente: null }>("search_artists", {
             disciplina: artDisciplina,
             residencia: artResidencia,
             importancia: artImportancia,
@@ -244,7 +257,7 @@ export function ProspectingAssistant() {
           return
         }
 
-        const res = await searchProspectsEntitiesAction({
+        const res = await callProspeccionApi<{ negocios: ProspectCard[]; siguiente: null }>("search_entities", {
           categoria: entCategoria,
           ambito: entAmbito,
           tematica: entTematica,
@@ -262,8 +275,8 @@ export function ProspectingAssistant() {
   const handleInspect = async (card: ProspectCard) => {
     setIsDetailLoading(true)
     try {
-      const detail = await inspectProspectDetailAction(card)
-      const saved = await upsertProspectLeadAction(detail)
+      const detail = await callProspeccionApi<ProspectDetail>("inspect", card)
+      const saved = await callProspeccionApi<ProspectLeadRecord>("upsert_lead", detail)
       hydrateModalFromDetail({ ...detail, ...saved.ficha, leadId: saved.id })
       await refreshLeadsAndPrefs()
     } catch (err) {
@@ -290,7 +303,7 @@ export function ProspectingAssistant() {
     if (!selectedDetail) return null
     setIsSavingLead(true)
     try {
-      const updated = await updateProspectLeadAction({
+      const updated = await callProspeccionApi<ProspectLeadRecord>("update_lead", {
         externalId: selectedDetail.id,
         fichaBase: selectedDetail as unknown as Record<string, unknown>,
         ...patch,
@@ -322,7 +335,7 @@ export function ProspectingAssistant() {
     if (!selectedDetail) return
     setIsDiagnosticLoading(true)
     try {
-      const diag = await generateProspectDiagnosticAction({ detail: selectedDetail })
+      const diag = await callProspeccionApi<ProspectDiagnostic>("diagnostic", { detail: selectedDetail })
       setDiagnostic(diag)
       setWaDraft(diag.whatsapp)
       setEmailSubjectDraft(diag.correo.asunto)
@@ -340,7 +353,7 @@ export function ProspectingAssistant() {
     if (!selectedDetail) return
     setIsMeetingLoading(true)
     try {
-      const res = await generateProspectMeetingAction({ detail: selectedDetail })
+      const res = await callProspeccionApi<ProspectMeeting>("meeting", { detail: selectedDetail })
       setMeeting(res)
       await persistLeadPatch({ reunion: res as unknown as Record<string, unknown> })
       toast.success("Guion de reunión generado y guardado.")
@@ -355,7 +368,7 @@ export function ProspectingAssistant() {
     if (!selectedDetail) return
     setIsPriceLoading(true)
     try {
-      const res = await generateProspectPriceAction({
+      const res = await callProspeccionApi<ProspectPrecioIA>("price", {
         detail: selectedDetail,
         calculo: calculoDraft,
         moneda: prefs.moneda,
@@ -400,11 +413,17 @@ export function ProspectingAssistant() {
         item.telefonoInternacional ||
         (analisisWeb?.telefonos && analisisWeb.telefonos.length > 0 ? analisisWeb.telefonos[0] : "")
 
-      const res = await saveProspectToCrmAction({
+      const res = await callProspeccionApi<{
+        alreadyExisted: boolean
+        entityType: "artist" | "venue"
+        id: string
+        name: string
+      }>("save_crm", {
         mode: item.mode,
         nombre: item.nombre,
         tipo: item.tipo,
         direccion: item.direccion,
+        pais: item.mode === "salas" ? salaPais : "",
         residencia: item.residencia || "",
         ubicacion: item.ubicacion || "",
         palos: item.palos || [],
@@ -442,7 +461,7 @@ export function ProspectingAssistant() {
   const handleSavePrefs = async (e: React.FormEvent) => {
     e.preventDefault()
     try {
-      const saved = await saveProspectPreferencesAction(prefs)
+      const saved = await callProspeccionApi<ProspectPreferences>("save_prefs", prefs)
       setPrefs(saved)
       toast.success("Preferencias de propuesta guardadas.")
     } catch (err) {
@@ -586,38 +605,79 @@ export function ProspectingAssistant() {
               className="mt-4 rounded-lg border border-stone-200 bg-stone-50/70 p-4"
             >
               {mode === "salas" && (
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <div className="space-y-1">
-                    <Label htmlFor="pros-sala-tipo" className="text-xs">
-                      Tipo de sala o espacio
-                    </Label>
-                    <Input
-                      id="pros-sala-tipo"
-                      value={salaTipo}
-                      onChange={(e) => setSalaTipo(e.target.value)}
-                      required
-                    />
+                <div className="space-y-3">
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <div className="space-y-1">
+                      <Label htmlFor="pros-sala-tipo" className="text-xs">
+                        Tipo de sala o espacio
+                      </Label>
+                      <Input
+                        id="pros-sala-tipo"
+                        value={salaTipo}
+                        onChange={(e) => setSalaTipo(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="pros-sala-ciudad" className="text-xs">
+                        Ciudad
+                      </Label>
+                      <Input
+                        id="pros-sala-ciudad"
+                        value={salaCiudad}
+                        onChange={(e) => setSalaCiudad(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="pros-sala-pais" className="text-xs">
+                        País
+                      </Label>
+                      <Input
+                        id="pros-sala-pais"
+                        value={salaPais}
+                        onChange={(e) => setSalaPais(e.target.value)}
+                      />
+                    </div>
                   </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="pros-sala-ciudad" className="text-xs">
-                      Ciudad
-                    </Label>
-                    <Input
-                      id="pros-sala-ciudad"
-                      value={salaCiudad}
-                      onChange={(e) => setSalaCiudad(e.target.value)}
-                      required
-                    />
+
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="font-semibold text-stone-600">Recintos musicales:</span>
+                    {MUSIC_VENUE_PRESETS.map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setSalaTipo(preset)}
+                        className={`rounded-full border px-2.5 py-0.5 transition ${
+                          salaTipo === preset
+                            ? "border-amber-700 bg-amber-100 font-semibold text-amber-950"
+                            : "border-stone-200 bg-white text-stone-700 hover:bg-stone-100"
+                        }`}
+                      >
+                        {preset}
+                      </button>
+                    ))}
                   </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="pros-sala-pais" className="text-xs">
-                      País
-                    </Label>
-                    <Input
-                      id="pros-sala-pais"
-                      value={salaPais}
-                      onChange={(e) => setSalaPais(e.target.value)}
-                    />
+
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="font-semibold text-stone-600">Gira Puerto Rico:</span>
+                    {PR_TOUR_CITIES.map((city) => (
+                      <button
+                        key={city}
+                        type="button"
+                        onClick={() => {
+                          setSalaCiudad(city)
+                          setSalaPais("Puerto Rico")
+                        }}
+                        className={`rounded-full border px-2.5 py-0.5 transition ${
+                          salaCiudad === city && salaPais.toLowerCase().includes("puerto rico")
+                            ? "border-amber-700 bg-amber-800 font-semibold text-white"
+                            : "border-stone-200 bg-white text-stone-700 hover:bg-stone-100"
+                        }`}
+                      >
+                        {city} (PR)
+                      </button>
+                    ))}
                   </div>
                 </div>
               )}
@@ -846,7 +906,7 @@ export function ProspectingAssistant() {
                         size="sm"
                         variant="ghost"
                         onClick={async () => {
-                          await deleteProspectLeadAction(lead.id)
+                          await callProspeccionApi("delete_lead", { id: lead.id })
                           await refreshLeadsAndPrefs()
                           toast.success("Eliminado de seguimiento.")
                         }}

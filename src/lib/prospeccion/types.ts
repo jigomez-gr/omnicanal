@@ -306,6 +306,7 @@ export const saveProspectToCrmSchema = z.object({
   nombre: z.string().trim().min(1, "El nombre es obligatorio").max(240),
   tipo: z.string().trim().max(160).optional().default(""),
   direccion: z.string().trim().max(400).optional().default(""),
+  pais: z.string().trim().max(100).optional().default(""),
   residencia: z.string().trim().max(200).optional().default(""),
   ubicacion: z.string().trim().max(200).optional().default(""),
   palos: z.array(z.string().trim().max(80)).optional().default([]),

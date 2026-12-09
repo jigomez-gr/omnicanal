@@ -480,4 +480,59 @@ describe("Asistente de Buscar Clientes (Prospección)", () => {
     expect(price.cuota).toBeGreaterThan(0);
     expect(price.moneda).toBe("€");
   });
+
+  it("soporta búsquedas y guardado en CRM para giras en Puerto Rico (+1 787 / 939 y país PR)", async () => {
+    let capturedBody = "";
+    const fakePlacesPr: typeof fetch = async (_url, init) => {
+      capturedBody = String(init?.body ?? "");
+      return new Response(
+        JSON.stringify({
+          places: [
+            {
+              id: "place_pr_1",
+              displayName: { text: "Centro de Bellas Artes Luis A. Ferré" },
+              primaryTypeDisplayName: { text: "Teatro" },
+              formattedAddress: "Av. Juan Ponce de León, San Juan, 00907, Puerto Rico",
+              rating: 4.9,
+              userRatingCount: 400,
+              internationalPhoneNumber: "+1 787-620-4444",
+              websiteUri: "https://cba.pr.gov",
+              businessStatus: "OPERATIONAL",
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    };
+
+    const res = await searchProspectsPlaces(
+      owner.actor,
+      { tipo: "Teatros o Salas Musicales", ciudad: "San Juan", pais: "Puerto Rico" },
+      { apiKey: "fake-google-key", fetchImpl: fakePlacesPr },
+    );
+
+    expect(JSON.parse(capturedBody).regionCode).toBe("PR");
+    expect(res.negocios).toHaveLength(1);
+
+    const webPr = await analyzeProspectWebsite("https://cba.pr.gov", {
+      resolveHost: async () => [{ address: "93.184.216.34", family: 4 }],
+      transport: async () =>
+        new Response("<html><body><p>Boletería: (787) 620-4444 · info@cba.pr.gov</p></body></html>", {
+          status: 200,
+          headers: { "Content-Type": "text/html" },
+        }),
+    });
+    expect(webPr.telefonos).toContain("(787) 620-4444");
+
+    const savedPr = await saveProspectToCrm(owner.actor, {
+      mode: "salas",
+      nombre: "Teatro Tapia San Juan PR",
+      tipo: "Teatro",
+      direccion: "Calle Fortaleza, Viejo San Juan, Puerto Rico",
+      pais: "Puerto Rico",
+      telefono: "+1 787-722-0407",
+    });
+    expect(savedPr.alreadyExisted).toBe(false);
+    expect(savedPr.entityType).toBe("venue");
+  });
 });

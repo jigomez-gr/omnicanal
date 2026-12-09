@@ -91,6 +91,25 @@ function inferCity(rawLocation: string): string {
   return parts[0].replace(/^\d{4,5}\s+/, "").slice(0, 120) || "Madrid";
 }
 
+function inferCountry(rawAddress: string, rawCountry: string): { country: string; countryCode: string } {
+  const haystack = `${rawCountry} ${rawAddress}`
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  if (/puerto rico|\bpr\b/.test(haystack)) return { country: "Puerto Rico", countryCode: "PR" };
+  if (/estados unidos|united states|\busa\b/.test(haystack)) return { country: "Estados Unidos", countryCode: "US" };
+  if (/mexico/.test(haystack)) return { country: "México", countryCode: "MX" };
+  if (/colombia/.test(haystack)) return { country: "Colombia", countryCode: "CO" };
+  if (/argentina/.test(haystack)) return { country: "Argentina", countryCode: "AR" };
+  if (/chile/.test(haystack)) return { country: "Chile", countryCode: "CL" };
+  if (/peru/.test(haystack)) return { country: "Perú", countryCode: "PE" };
+  if (/republica dominicana/.test(haystack)) return { country: "República Dominicana", countryCode: "DO" };
+  if (/portugal/.test(haystack)) return { country: "Portugal", countryCode: "PT" };
+  if (/francia|france/.test(haystack)) return { country: "Francia", countryCode: "FR" };
+  if (/reino unido|united kingdom/.test(haystack)) return { country: "Reino Unido", countryCode: "GB" };
+  return { country: rawCountry.trim() || "España", countryCode: "ES" };
+}
+
 function extractInstagramHandle(url: string): string {
   if (!url) return "";
   try {
@@ -275,6 +294,7 @@ export async function saveProspectToCrm(actor: Actor, rawInput: unknown) {
 
   const venueKind = mapToVenueKind(input.tipo, input.mode);
   const city = inferCity(input.ubicacion || input.direccion);
+  const { country, countryCode } = inferCountry(input.direccion, input.pais);
   const contactName = input.responsable.trim() || input.organismo.trim() || `Programación ${input.nombre}`;
   const hasContactInfo = Boolean(input.responsable.trim() || input.correo.trim() || input.telefono.trim());
 
@@ -290,8 +310,8 @@ export async function saveProspectToCrm(actor: Actor, rawInput: unknown) {
     kind: venueKind,
     city,
     province: city,
-    country: "España",
-    countryCode: "ES",
+    country,
+    countryCode,
     streetAddress: input.direccion.slice(0, 260) || undefined,
     programmerName: contactName.slice(0, 160),
     email: input.correo || undefined,

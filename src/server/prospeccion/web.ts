@@ -180,7 +180,7 @@ function extractPhones(html: string): string[] {
   }
   const visible = visibleText(html);
   for (const m of visible.matchAll(
-    /(?:\+34[\s.-]?)?(?:[6789]\d{2}[\s.-]?\d{2}[\s.-]?\d{2}[\s.-]?\d{2}|[6789]\d{2}[\s.-]?\d{3}[\s.-]?\d{3})\b/g,
+    /(?:\+34[\s.-]?)?(?:[6789]\d{2}[\s.-]?\d{2}[\s.-]?\d{2}[\s.-]?\d{2}|[6789]\d{2}[\s.-]?\d{3}[\s.-]?\d{3})\b|(?:\+?1[\s.-]?)?\(?(?:787|939)\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/g,
   )) {
     const digits = m[0].replace(/\D/g, "");
     if (digits.length >= 9 && digits.length <= 12) {
