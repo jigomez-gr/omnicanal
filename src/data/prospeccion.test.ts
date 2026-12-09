@@ -5,18 +5,22 @@ import { AuthError } from "@/server/errors";
 import { analyzeProspectWebsite } from "@/server/prospeccion/web";
 import { createBusiness, createUser, type TestUser } from "@/test/factories";
 import {
+  createProspectActivityType,
+  deleteProspectActivityType,
   deleteProspectLead,
   exportProspectLeadsExcel,
   generateProspectMeeting,
   generateProspectPrice,
   getProspectPreferences,
   inspectProspectDetail,
+  listProspectActivityTypes,
   listProspectLeads,
   saveProspectPreferences,
   saveProspectToCrm,
   searchProspectsArtists,
   searchProspectsEntities,
   searchProspectsPlaces,
+  updateProspectActivityType,
   updateProspectLead,
   upsertProspectLead,
 } from "./prospeccion";
@@ -534,5 +538,81 @@ describe("Asistente de Buscar Clientes (Prospección)", () => {
     });
     expect(savedPr.alreadyExisted).toBe(false);
     expect(savedPr.entityType).toBe("venue");
+  });
+
+  it("[PROS-13][PROS-14] mantiene Tipos / Actividades protegiendo Flamenco y busca por tipo personalizado", async () => {
+    const initial = await listProspectActivityTypes(owner.actor);
+    const flamenco = initial.find((t) => t.esFlamenco);
+    expect(flamenco).toBeDefined();
+
+    // No permite borrar el tipo base de flamenco
+    await expect(deleteProspectActivityType(owner.actor, flamenco!.id)).rejects.toThrow();
+
+    // Crear un tipo nuevo (p. ej. Clínicas dentales)
+    const created = await createProspectActivityType(owner.actor, {
+      nombre: "Clínicas dentales",
+      tiposNegocio: ["Clínica dental", "Ortodoncia"],
+      paisPorDefecto: "España",
+      ciudadesSugeridas: ["Madrid", "Valencia"],
+      enfoqueIa: "Clínicas con alta demanda de citas por WhatsApp.",
+    });
+    expect(created.nombre).toBe("Clínicas dentales");
+    expect(created.esFlamenco).toBe(false);
+
+    const updated = await updateProspectActivityType(owner.actor, {
+      id: created.id,
+      nombre: "Clínicas y Salud",
+      tiposNegocio: ["Clínica dental", "Fisioterapia"],
+      paisPorDefecto: "Puerto Rico",
+      ciudadesSugeridas: ["San Juan"],
+    });
+    expect(updated.nombre).toBe("Clínicas y Salud");
+    expect(updated.paisPorDefecto).toBe("Puerto Rico");
+
+    let capturedPrompt = "";
+    const customFetch: typeof fetch = async (_url, init) => {
+      capturedPrompt = String(init?.body ?? "");
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  artistas: [
+                    {
+                      nombre: "Clínica Dental Caribe",
+                      disciplina: "Odontología",
+                      residencia: "San Juan, Puerto Rico",
+                      importancia: "Mediano",
+                      palos: ["Ortodoncia", "Implantes"],
+                      web: "https://clinicacaribe.pr",
+                      representante: "Dra. Sofía Pérez",
+                      email: "citas@clinicacaribe.pr",
+                      telefono: "+1 787-555-0199",
+                      resumen: "Clínica dental en San Juan.",
+                    },
+                  ],
+                }),
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    };
+
+    const res = await searchProspectsArtists(
+      owner.actor,
+      { residencia: "San Juan", activityTypeId: created.id },
+      { apiKey: "fake-or", model: "anthropic/claude-haiku-4.5", fetchImpl: customFetch },
+    );
+
+    expect(capturedPrompt).toContain("Clínicas y Salud");
+    expect(res.negocios).toHaveLength(1);
+    expect(res.negocios[0]?.activityTypeName).toBe("Clínicas y Salud");
+
+    await deleteProspectActivityType(owner.actor, created.id);
+    const afterDelete = await listProspectActivityTypes(owner.actor);
+    expect(afterDelete.some((t) => t.id === created.id)).toBe(false);
   });
 });

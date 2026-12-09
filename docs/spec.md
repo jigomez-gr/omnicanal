@@ -2125,6 +2125,9 @@ evaluación; agente de fuera de horario; y servicios con dos recursos.
   - `[PROS-10]` Preferencias de prospección persistidas en servidor (moneda `€`/`$`, precios base, qué incluye la oferta, contacto e impuestos).
   - `[PROS-11]` Lista de seguimiento con filtros, edición de estado/próximo paso y exportación a `.xlsx` sin dependencias externas (`/api/prospeccion/excel`).
   - `[PROS-12]` Vista de propuesta editable e imprimible/PDF (`/promocion/propuesta/[id]`) con los hechos observados, cuenta de impacto mensual, inversión y próximos pasos.
+- [x] Fase 22 · Tipos / Actividades configurables en «Buscar Clientes»:
+  - `[PROS-13]` Tabla `prospect_activity_types` (con RLS) para crear, editar y borrar tipos/actividades de prospección (nombre, tipos de negocio/recinto sugeridos, país por defecto, ciudades sugeridas y enfoque IA), conservando el tipo por defecto «Flamenco y Música en vivo» intacto y protegido frente a borrado accidental.
+  - `[PROS-14]` Selector de Actividad / Tipo en el buscador de `g · Buscar Clientes` y filtro por actividad en la Lista de seguimiento, adaptando las búsquedas en Maps y con IA al tipo elegido sin alterar las búsquedas de flamenco.
 
 ## Cómo se comprueba que todo funciona
 

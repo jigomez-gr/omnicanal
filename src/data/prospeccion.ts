@@ -1,12 +1,13 @@
 import "server-only";
-import { desc, eq, ilike } from "drizzle-orm";
+import { asc, desc, eq, ilike } from "drizzle-orm";
 import { db } from "@/db";
 import { appKv } from "@/db/schema/settings";
 import { artists, representatives, venues } from "@/db/schema/flamenco";
-import { prospectLeads } from "@/db/schema/prospeccion";
+import { prospectActivityTypes, prospectLeads } from "@/db/schema/prospeccion";
 import type { ArtistDiscipline, VenueKind } from "@/lib/flamenco/catalog";
 import {
   PROSPECT_STATE_LABELS,
+  activityTypeInputSchema,
   prospectCalculoSchema,
   prospectCardSchema,
   saveProspectPreferencesSchema,
@@ -15,6 +16,7 @@ import {
   searchEntitiesSchema,
   searchPlacesSchema,
   updateProspectLeadSchema,
+  type ProspectActivityTypeRecord,
   type ProspectCalculo,
   type ProspectDetail,
   type ProspectDiagnostic,
@@ -26,7 +28,7 @@ import {
 } from "@/lib/prospeccion/types";
 import { PERMISSIONS, type Actor } from "@/lib/permissions";
 import { getRateLimiter, type RateLimiter } from "@/server/adapters";
-import { NotFoundError, parseInput, RateLimitError } from "@/server/errors";
+import { NotFoundError, parseInput, RateLimitError, ValidationError } from "@/server/errors";
 import { buildProspectDetail, type BuildProspectDetailDeps } from "@/server/prospeccion";
 import { createProspectsExcel } from "@/server/prospeccion/excel";
 import {
@@ -140,7 +142,24 @@ export async function searchProspectsArtists(
   assertCan(actor, PERMISSIONS.campaigns.manage);
   const input = parseInput(searchArtistsSchema, rawInput);
   await enforceSearchLimit(actor.userId, deps.limiter);
-  return searchArtistsWeb(input, deps);
+  const act = input.activityTypeId ? await findActivityTypeById(input.activityTypeId) : null;
+  const res = await searchArtistsWeb(
+    {
+      ...input,
+      activityName: act?.nombre,
+      activityFocus: act?.enfoqueIa,
+      esFlamenco: act ? act.esFlamenco : true,
+    },
+    deps,
+  );
+  if (act) {
+    res.negocios = res.negocios.map((n) => ({
+      ...n,
+      activityTypeId: act.id,
+      activityTypeName: act.nombre,
+    }));
+  }
+  return res;
 }
 
 export async function searchProspectsEntities(
@@ -151,7 +170,24 @@ export async function searchProspectsEntities(
   assertCan(actor, PERMISSIONS.campaigns.manage);
   const input = parseInput(searchEntitiesSchema, rawInput);
   await enforceSearchLimit(actor.userId, deps.limiter);
-  return searchEntitiesWeb(input, deps);
+  const act = input.activityTypeId ? await findActivityTypeById(input.activityTypeId) : null;
+  const res = await searchEntitiesWeb(
+    {
+      ...input,
+      activityName: act?.nombre,
+      activityFocus: act?.enfoqueIa,
+      esFlamenco: act ? act.esFlamenco : true,
+    },
+    deps,
+  );
+  if (act) {
+    res.negocios = res.negocios.map((n) => ({
+      ...n,
+      activityTypeId: act.id,
+      activityTypeName: act.nombre,
+    }));
+  }
+  return res;
 }
 
 export async function inspectProspectDetail(
@@ -684,4 +720,145 @@ export async function exportProspectLeadsExcel(actor: Actor): Promise<{
     buffer,
     filename: `prospeccion-clientes-${new Date().toISOString().slice(0, 10)}.xlsx`,
   };
+}
+
+// ─── Tabla configurable de Tipos / Actividades de prospección ([PROS-13], [PROS-14]) ───────────────────────
+
+function mapActivityRow(row: typeof prospectActivityTypes.$inferSelect): ProspectActivityTypeRecord {
+  return {
+    id: row.id,
+    nombre: row.nombre,
+    descripcion: row.descripcion,
+    esFlamenco: row.esFlamenco,
+    tiposNegocio: Array.isArray(row.tiposNegocio) ? row.tiposNegocio : [],
+    paisPorDefecto: row.paisPorDefecto,
+    ciudadesSugeridas: Array.isArray(row.ciudadesSugeridas) ? row.ciudadesSugeridas : [],
+    enfoqueIa: row.enfoqueIa,
+    activo: row.activo,
+    orden: row.orden,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+async function ensureDefaultFlamencoActivityType(): Promise<void> {
+  const existing = await db.select({ id: prospectActivityTypes.id }).from(prospectActivityTypes).limit(1);
+  if (existing.length > 0) return;
+
+  await db
+    .insert(prospectActivityTypes)
+    .values({
+      nombre: "Flamenco y Música en vivo",
+      descripcion: "Salas, tablaos, teatros, artistas flamencos, peñas e instituciones culturales (España y Puerto Rico).",
+      esFlamenco: true,
+      tiposNegocio: [
+        "Teatro",
+        "Sala de conciertos",
+        "Centro de bellas artes",
+        "Auditorio",
+        "Club de música en vivo",
+        "Tablao flamenco",
+      ],
+      paisPorDefecto: "España",
+      ciudadesSugeridas: ["San Juan", "Ponce", "Mayagüez", "Caguas", "Bayamón", "Arecibo", "Carolina"],
+      enfoqueIa: "Flamenco, copla, saetas y programación musical en teatros, tablaos, peñas y festivales.",
+      activo: true,
+      orden: 0,
+    })
+    .onConflictDoNothing();
+}
+
+async function findActivityTypeById(id: string): Promise<ProspectActivityTypeRecord | null> {
+  const [row] = await db
+    .select()
+    .from(prospectActivityTypes)
+    .where(eq(prospectActivityTypes.id, id))
+    .limit(1);
+  return row ? mapActivityRow(row) : null;
+}
+
+export async function listProspectActivityTypes(actor: Actor): Promise<ProspectActivityTypeRecord[]> {
+  assertCan(actor, PERMISSIONS.campaigns.view);
+  await ensureDefaultFlamencoActivityType();
+  const rows = await db
+    .select()
+    .from(prospectActivityTypes)
+    .orderBy(asc(prospectActivityTypes.orden), asc(prospectActivityTypes.nombre));
+  return rows.map(mapActivityRow);
+}
+
+export async function createProspectActivityType(
+  actor: Actor,
+  rawInput: unknown,
+): Promise<ProspectActivityTypeRecord> {
+  assertCan(actor, PERMISSIONS.campaigns.manage);
+  await ensureDefaultFlamencoActivityType();
+  const input = parseInput(activityTypeInputSchema, rawInput);
+  const [created] = await db
+    .insert(prospectActivityTypes)
+    .values({
+      nombre: input.nombre,
+      descripcion: input.descripcion,
+      esFlamenco: false,
+      tiposNegocio: input.tiposNegocio,
+      paisPorDefecto: input.paisPorDefecto,
+      ciudadesSugeridas: input.ciudadesSugeridas,
+      enfoqueIa: input.enfoqueIa,
+      activo: input.activo,
+      orden: input.orden,
+    })
+    .returning();
+  return mapActivityRow(created);
+}
+
+export async function updateProspectActivityType(
+  actor: Actor,
+  rawInput: unknown,
+): Promise<ProspectActivityTypeRecord> {
+  assertCan(actor, PERMISSIONS.campaigns.manage);
+  const input = parseInput(activityTypeInputSchema, rawInput);
+  if (!input.id) {
+    throw new ValidationError("Falta el identificador del tipo de actividad.");
+  }
+  const [existing] = await db
+    .select()
+    .from(prospectActivityTypes)
+    .where(eq(prospectActivityTypes.id, input.id))
+    .limit(1);
+  if (!existing) {
+    throw new NotFoundError("No existe ese tipo de actividad.");
+  }
+
+  const [updated] = await db
+    .update(prospectActivityTypes)
+    .set({
+      nombre: input.nombre,
+      descripcion: input.descripcion,
+      tiposNegocio: input.tiposNegocio,
+      paisPorDefecto: input.paisPorDefecto,
+      ciudadesSugeridas: input.ciudadesSugeridas,
+      enfoqueIa: input.enfoqueIa,
+      activo: existing.esFlamenco ? true : input.activo,
+      orden: input.orden,
+      updatedAt: new Date(),
+    })
+    .where(eq(prospectActivityTypes.id, existing.id))
+    .returning();
+
+  return mapActivityRow(updated);
+}
+
+export async function deleteProspectActivityType(actor: Actor, id: string) {
+  assertCan(actor, PERMISSIONS.campaigns.manage);
+  const [existing] = await db
+    .select()
+    .from(prospectActivityTypes)
+    .where(eq(prospectActivityTypes.id, id))
+    .limit(1);
+  if (!existing) return { ok: true };
+  if (existing.esFlamenco) {
+    throw new ValidationError("El tipo base «Flamenco y Música en vivo» no se puede borrar.");
+  }
+  await db.delete(prospectActivityTypes).where(eq(prospectActivityTypes.id, id));
+  return { ok: true };
 }

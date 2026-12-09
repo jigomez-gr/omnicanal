@@ -1,18 +1,22 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
+  createProspectActivityType,
+  deleteProspectActivityType,
   deleteProspectLead,
   generateProspectDiagnostic,
   generateProspectMeeting,
   generateProspectPrice,
   getProspectPreferences,
   inspectProspectDetail,
+  listProspectActivityTypes,
   listProspectLeads,
   saveProspectPreferences,
   saveProspectToCrm,
   searchProspectsArtists,
   searchProspectsEntities,
   searchProspectsPlaces,
+  updateProspectActivityType,
   updateProspectLead,
   upsertProspectLead,
 } from "@/data/prospeccion";
@@ -36,6 +40,10 @@ const rpcSchema = z.object({
     "get_prefs",
     "save_prefs",
     "save_crm",
+    "list_activity_types",
+    "create_activity_type",
+    "update_activity_type",
+    "delete_activity_type",
   ]),
   payload: z.unknown().optional(),
 });
@@ -84,6 +92,14 @@ export async function POST(request: Request) {
         return NextResponse.json(await saveProspectPreferences(actor, payload));
       case "save_crm":
         return NextResponse.json(await saveProspectToCrm(actor, payload));
+      case "list_activity_types":
+        return NextResponse.json(await listProspectActivityTypes(actor));
+      case "create_activity_type":
+        return NextResponse.json(await createProspectActivityType(actor, payload));
+      case "update_activity_type":
+        return NextResponse.json(await updateProspectActivityType(actor, payload));
+      case "delete_activity_type":
+        return NextResponse.json(await deleteProspectActivityType(actor, String((payload as { id?: string })?.id ?? "")));
     }
   } catch (err) {
     if (err instanceof AppError) {

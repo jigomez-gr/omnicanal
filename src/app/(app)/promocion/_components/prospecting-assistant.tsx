@@ -49,6 +49,7 @@ import {
   ENTITY_CATEGORIES_FILTER,
   PROSPECT_STATES,
   PROSPECT_STATE_LABELS,
+  type ProspectActivityTypeRecord,
   type ProspectCalculo,
   type ProspectCard,
   type ProspectDetail,
@@ -84,7 +85,7 @@ const MUSIC_VENUE_PRESETS = [
   "Tablao flamenco",
 ] as const
 
-type SubView = "buscador" | "seguimiento" | "preferencias"
+type SubView = "buscador" | "seguimiento" | "tipos" | "preferencias"
 type FichaTab = "investigar" | "contactar" | "demo" | "propuesta"
 
 const PREP_ITEMS: readonly [string, string][] = [
@@ -138,6 +139,16 @@ export function ProspectingAssistant() {
   const [savedIds, setSavedIds] = useState<Record<string, boolean>>({})
   const [leads, setLeads] = useState<ProspectLeadRecord[]>([])
   const [stateFilter, setStateFilter] = useState<string>("todos")
+  const [activityFilter, setActivityFilter] = useState<string>("todos")
+  const [activityTypes, setActivityTypes] = useState<ProspectActivityTypeRecord[]>([])
+  const [selectedActivityId, setSelectedActivityId] = useState<string>("")
+  const [editingActivityId, setEditingActivityId] = useState<string | null>(null)
+  const [actNombre, setActNombre] = useState("")
+  const [actDescripcion, setActDescripcion] = useState("")
+  const [actTiposNegocio, setActTiposNegocio] = useState("")
+  const [actPais, setActPais] = useState("España")
+  const [actCiudades, setActCiudades] = useState("")
+  const [actEnfoqueIa, setActEnfoqueIa] = useState("")
   const [prefs, setPrefs] = useState<ProspectPreferences>({
     moneda: "€",
     implantacion: 900,
@@ -166,12 +177,18 @@ export function ProspectingAssistant() {
 
   const refreshLeadsAndPrefs = async () => {
     try {
-      const [loadedLeads, loadedPrefs] = await Promise.all([
+      const [loadedLeads, loadedPrefs, loadedTypes] = await Promise.all([
         callProspeccionApi<ProspectLeadRecord[]>("list_leads"),
         callProspeccionApi<ProspectPreferences>("get_prefs"),
+        callProspeccionApi<ProspectActivityTypeRecord[]>("list_activity_types"),
       ])
       setLeads(loadedLeads)
       setPrefs(loadedPrefs)
+      setActivityTypes(loadedTypes)
+      if (!selectedActivityId && loadedTypes.length > 0) {
+        const def = loadedTypes.find((t) => t.esFlamenco) ?? loadedTypes[0]
+        setSelectedActivityId(def.id)
+      }
     } catch {
       // ignore on initial mount if unauthenticated
     }
@@ -182,11 +199,15 @@ export function ProspectingAssistant() {
     Promise.all([
       callProspeccionApi<ProspectLeadRecord[]>("list_leads"),
       callProspeccionApi<ProspectPreferences>("get_prefs"),
+      callProspeccionApi<ProspectActivityTypeRecord[]>("list_activity_types"),
     ])
-      .then(([loadedLeads, loadedPrefs]) => {
+      .then(([loadedLeads, loadedPrefs, loadedTypes]) => {
         if (cancelled) return
         setLeads(loadedLeads)
         setPrefs(loadedPrefs)
+        setActivityTypes(loadedTypes)
+        const def = loadedTypes.find((t) => t.esFlamenco) ?? loadedTypes[0]
+        if (def) setSelectedActivityId((prev) => prev || def.id)
       })
       .catch(() => {
         // ignore on initial mount
@@ -235,10 +256,16 @@ export function ProspectingAssistant() {
               token: loadMoreToken,
             },
           )
-          setResults((prev) => (loadMoreToken ? [...prev, ...res.negocios] : res.negocios))
+          const enriched = res.negocios.map((n) => ({
+            ...n,
+            ...(selectedActivity
+              ? { activityTypeId: selectedActivity.id, activityTypeName: selectedActivity.nombre }
+              : {}),
+          }))
+          setResults((prev) => (loadMoreToken ? [...prev, ...enriched] : enriched))
           setNextToken(res.siguiente)
-          if (!loadMoreToken && res.negocios.length === 0) {
-            toast.info("No se encontraron salas con esos criterios.")
+          if (!loadMoreToken && enriched.length === 0) {
+            toast.info("No se encontraron establecimientos con esos criterios.")
           }
           return
         }
@@ -250,10 +277,11 @@ export function ProspectingAssistant() {
             importancia: artImportancia,
             palos: artPalos,
             consulta: artConsulta,
+            activityTypeId: selectedActivityId || undefined,
           })
           setResults(res.negocios)
           setNextToken(null)
-          if (res.negocios.length === 0) toast.info("No se encontraron artistas con esos filtros.")
+          if (res.negocios.length === 0) toast.info("No se encontraron resultados con esos filtros.")
           return
         }
 
@@ -262,6 +290,7 @@ export function ProspectingAssistant() {
           ambito: entAmbito,
           tematica: entTematica,
           consulta: entConsulta,
+          activityTypeId: selectedActivityId || undefined,
         })
         setResults(res.negocios)
         setNextToken(null)
@@ -486,8 +515,86 @@ export function ProspectingAssistant() {
       calculoDraft.valor,
   )
 
-  const filteredLeads =
-    stateFilter === "todos" ? leads : leads.filter((l) => l.estado === stateFilter)
+  const selectedActivity =
+    activityTypes.find((t) => t.id === selectedActivityId) ??
+    activityTypes.find((t) => t.esFlamenco) ??
+    null
+  const isFlamencoSelected = selectedActivity ? selectedActivity.esFlamenco : true
+
+  const activePlacePresets =
+    selectedActivity && selectedActivity.tiposNegocio.length > 0
+      ? selectedActivity.tiposNegocio
+      : [...MUSIC_VENUE_PRESETS]
+  const activeCityPresets =
+    selectedActivity && selectedActivity.ciudadesSugeridas.length > 0
+      ? selectedActivity.ciudadesSugeridas
+      : [...PR_TOUR_CITIES]
+
+  const handleSelectActivity = (actId: string) => {
+    setSelectedActivityId(actId)
+    const found = activityTypes.find((t) => t.id === actId)
+    if (!found) return
+    if (found.tiposNegocio.length > 0) {
+      setSalaTipo(found.tiposNegocio[0] ?? "")
+    }
+    if (found.paisPorDefecto) {
+      setSalaPais(found.paisPorDefecto)
+    }
+    if (found.ciudadesSugeridas.length > 0 && !found.esFlamenco) {
+      setSalaCiudad(found.ciudadesSugeridas[0] ?? "Madrid")
+    }
+    if (!found.esFlamenco) {
+      setEntTematica(found.nombre)
+    } else {
+      setEntTematica("flamenco, copla, saetas")
+    }
+  }
+
+  const handleSaveActivityType = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const payload = {
+      ...(editingActivityId ? { id: editingActivityId } : {}),
+      nombre: actNombre,
+      descripcion: actDescripcion,
+      tiposNegocio: actTiposNegocio
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+      paisPorDefecto: actPais || "España",
+      ciudadesSugeridas: actCiudades
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+      enfoqueIa: actEnfoqueIa,
+    }
+    try {
+      if (editingActivityId) {
+        await callProspeccionApi("update_activity_type", payload)
+        toast.success("Tipo de actividad actualizado.")
+      } else {
+        await callProspeccionApi("create_activity_type", payload)
+        toast.success("Tipo de actividad creado.")
+      }
+      setEditingActivityId(null)
+      setActNombre("")
+      setActDescripcion("")
+      setActTiposNegocio("")
+      setActPais("España")
+      setActCiudades("")
+      setActEnfoqueIa("")
+      await refreshLeadsAndPrefs()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "No se pudo guardar el tipo de actividad.")
+    }
+  }
+
+  const filteredLeads = leads.filter((l) => {
+    const matchState = stateFilter === "todos" || l.estado === stateFilter
+    const matchAct =
+      activityFilter === "todos" ||
+      (l.ficha.activityTypeName || "Flamenco y Música en vivo") === activityFilter
+    return matchState && matchAct
+  })
 
   const phoneForWa = (selectedDetail?.telefono || selectedDetail?.analisisWeb?.telefonos?.[0] || "").replace(
     /[^\d]/g,
@@ -535,6 +642,18 @@ export function ProspectingAssistant() {
             <Button
               type="button"
               size="sm"
+              variant={subView === "tipos" ? "default" : "outline"}
+              onClick={() => {
+                setSubView("tipos")
+                void refreshLeadsAndPrefs()
+              }}
+              className={subView === "tipos" ? "bg-amber-800 text-white hover:bg-amber-900" : ""}
+            >
+              <Plus className="mr-1.5 size-3.5" /> Tipos / Actividades ({activityTypes.length})
+            </Button>
+            <Button
+              type="button"
+              size="sm"
               variant={subView === "preferencias" ? "default" : "outline"}
               onClick={() => setSubView("preferencias")}
               className={subView === "preferencias" ? "bg-amber-800 text-white hover:bg-amber-900" : ""}
@@ -547,6 +666,37 @@ export function ProspectingAssistant() {
         {/* SUB-VISTA 1: BUSCADOR */}
         {subView === "buscador" && (
           <>
+            {activityTypes.length > 0 && (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50/70 px-3.5 py-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Label htmlFor="pros-activity-select" className="text-xs font-bold text-amber-950">
+                    Actividad / Tipo:
+                  </Label>
+                  <select
+                    id="pros-activity-select"
+                    value={selectedActivity?.id ?? ""}
+                    onChange={(e) => handleSelectActivity(e.target.value)}
+                    className="h-8 rounded-md border border-amber-300 bg-white px-2.5 text-xs font-semibold text-stone-900"
+                  >
+                    {activityTypes
+                      .filter((t) => t.activo)
+                      .map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.nombre}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSubView("tipos")}
+                  className="text-[11px] font-semibold text-amber-900 hover:underline"
+                >
+                  Gestionar tipos / actividades →
+                </button>
+              </div>
+            )}
+
             <div className="mt-4 grid gap-2.5 sm:grid-cols-3">
               <button
                 type="button"
@@ -559,8 +709,10 @@ export function ProspectingAssistant() {
               >
                 <Building2 className="size-4 shrink-0" />
                 <div>
-                  <div>Salas / Espacios (Maps)</div>
-                  <div className="text-[11px] font-normal opacity-80">Tablaos, teatros, peñas, escuelas</div>
+                  <div>{isFlamencoSelected ? "Salas / Espacios (Maps)" : "Negocios / Locales (Maps)"}</div>
+                  <div className="text-[11px] font-normal opacity-80">
+                    {isFlamencoSelected ? "Tablaos, teatros, peñas, escuelas" : "Búsqueda por ciudad y país"}
+                  </div>
                 </div>
               </button>
 
@@ -575,8 +727,10 @@ export function ProspectingAssistant() {
               >
                 <Guitar className="size-4 shrink-0" />
                 <div>
-                  <div>Artistas Flamencos (Web)</div>
-                  <div className="text-[11px] font-normal opacity-80">Web oficial y representantes</div>
+                  <div>{isFlamencoSelected ? "Artistas Flamencos (Web)" : "Profesionales / Empresas (Web)"}</div>
+                  <div className="text-[11px] font-normal opacity-80">
+                    {isFlamencoSelected ? "Web oficial y representantes" : "Web oficial y responsables"}
+                  </div>
                 </div>
               </button>
 
@@ -591,8 +745,10 @@ export function ProspectingAssistant() {
               >
                 <Landmark className="size-4 shrink-0" />
                 <div>
-                  <div>Instituciones / Festivales</div>
-                  <div className="text-[11px] font-normal opacity-80">Ayuntamientos, ateneos, festivales</div>
+                  <div>{isFlamencoSelected ? "Instituciones / Festivales" : "Entidades / Asociaciones"}</div>
+                  <div className="text-[11px] font-normal opacity-80">
+                    {isFlamencoSelected ? "Ayuntamientos, ateneos, festivales" : "Asociaciones, organismos y eventos"}
+                  </div>
                 </div>
               </button>
             </div>
@@ -642,8 +798,10 @@ export function ProspectingAssistant() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                    <span className="font-semibold text-stone-600">Recintos musicales:</span>
-                    {MUSIC_VENUE_PRESETS.map((preset) => (
+                    <span className="font-semibold text-stone-600">
+                      {isFlamencoSelected ? "Recintos musicales:" : "Tipos sugeridos:"}
+                    </span>
+                    {activePlacePresets.map((preset) => (
                       <button
                         key={preset}
                         type="button"
@@ -660,22 +818,25 @@ export function ProspectingAssistant() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                    <span className="font-semibold text-stone-600">Gira Puerto Rico:</span>
-                    {PR_TOUR_CITIES.map((city) => (
+                    <span className="font-semibold text-stone-600">
+                      {isFlamencoSelected ? "Gira Puerto Rico:" : "Ciudades rápidas:"}
+                    </span>
+                    {activeCityPresets.map((city) => (
                       <button
                         key={city}
                         type="button"
                         onClick={() => {
                           setSalaCiudad(city)
-                          setSalaPais("Puerto Rico")
+                          if (isFlamencoSelected) setSalaPais("Puerto Rico")
+                          else if (selectedActivity?.paisPorDefecto) setSalaPais(selectedActivity.paisPorDefecto)
                         }}
                         className={`rounded-full border px-2.5 py-0.5 transition ${
-                          salaCiudad === city && salaPais.toLowerCase().includes("puerto rico")
+                          salaCiudad === city
                             ? "border-amber-700 bg-amber-800 font-semibold text-white"
                             : "border-stone-200 bg-white text-stone-700 hover:bg-stone-100"
                         }`}
                       >
-                        {city} (PR)
+                        {isFlamencoSelected ? `${city} (PR)` : city}
                       </button>
                     ))}
                   </div>
@@ -851,6 +1012,22 @@ export function ProspectingAssistant() {
                     </option>
                   ))}
                 </select>
+                <Label htmlFor="pros-act-filter" className="ml-2 text-xs">
+                  Actividad:
+                </Label>
+                <select
+                  id="pros-act-filter"
+                  value={activityFilter}
+                  onChange={(e) => setActivityFilter(e.target.value)}
+                  className="h-8 rounded-md border border-input bg-white px-2.5 text-xs"
+                >
+                  <option value="todos">Todas</option>
+                  {activityTypes.map((t) => (
+                    <option key={t.id} value={t.nombre}>
+                      {t.nombre}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <a href="/api/prospeccion/excel" download>
@@ -922,7 +1099,186 @@ export function ProspectingAssistant() {
           </div>
         )}
 
-        {/* SUB-VISTA 3: PREFERENCIAS DE PROPUESTA */}
+        {/* SUB-VISTA 3: MANTENIMIENTO DE TIPOS / ACTIVIDADES */}
+        {subView === "tipos" && (
+          <div className="mt-4 space-y-4">
+            <form onSubmit={handleSaveActivityType} className="space-y-3 rounded-lg border bg-stone-50/70 p-4">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-bold uppercase text-stone-700">
+                  {editingActivityId ? "Editar tipo / actividad" : "Añadir nuevo tipo / actividad"}
+                </h4>
+                {editingActivityId && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      setEditingActivityId(null)
+                      setActNombre("")
+                      setActDescripcion("")
+                      setActTiposNegocio("")
+                      setActPais("España")
+                      setActCiudades("")
+                      setActEnfoqueIa("")
+                    }}
+                    className="text-xs"
+                  >
+                    Cancelar edición
+                  </Button>
+                )}
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <Label htmlFor="act-nombre" className="text-xs">
+                    Nombre de la actividad
+                  </Label>
+                  <Input
+                    id="act-nombre"
+                    value={actNombre}
+                    onChange={(e) => setActNombre(e.target.value)}
+                    placeholder="Ej. Clínicas dentales, Restaurantes, Hoteles..."
+                    required
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="act-pais" className="text-xs">
+                    País por defecto
+                  </Label>
+                  <Input
+                    id="act-pais"
+                    value={actPais}
+                    onChange={(e) => setActPais(e.target.value)}
+                    placeholder="España, Puerto Rico..."
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="act-tipos" className="text-xs">
+                    Tipos de negocio sugeridos (separados por coma)
+                  </Label>
+                  <Input
+                    id="act-tipos"
+                    value={actTiposNegocio}
+                    onChange={(e) => setActTiposNegocio(e.target.value)}
+                    placeholder="Ej. Clínica dental, Ortodoncia, Estética dental"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="act-ciudades" className="text-xs">
+                    Ciudades rápidas (separadas por coma)
+                  </Label>
+                  <Input
+                    id="act-ciudades"
+                    value={actCiudades}
+                    onChange={(e) => setActCiudades(e.target.value)}
+                    placeholder="Ej. Madrid, Barcelona, Valencia"
+                  />
+                </div>
+                <div className="space-y-1 sm:col-span-2">
+                  <Label htmlFor="act-enfoque" className="text-xs">
+                    Descripción / Enfoque para la IA (opcional)
+                  </Label>
+                  <Input
+                    id="act-enfoque"
+                    value={actEnfoqueIa}
+                    onChange={(e) => setActEnfoqueIa(e.target.value)}
+                    placeholder="Ej. Clínicas con alto volumen de citas por WhatsApp y web."
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end">
+                <Button type="submit" size="sm" className="bg-amber-800 text-white hover:bg-amber-900 text-xs">
+                  {editingActivityId ? "Guardar cambios" : "Añadir tipo / actividad"}
+                </Button>
+              </div>
+            </form>
+
+            <div className="space-y-2">
+              {activityTypes.map((t) => (
+                <div
+                  key={t.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-white p-3"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-bold text-stone-900">{t.nombre}</span>
+                      {t.esFlamenco && (
+                        <Badge className="bg-amber-800 text-[11px] text-white">Base Flamenco (protegido)</Badge>
+                      )}
+                      <Badge variant="outline" className="text-[11px]">
+                        {t.paisPorDefecto}
+                      </Badge>
+                    </div>
+                    {t.tiposNegocio.length > 0 && (
+                      <p className="mt-1 text-xs text-stone-600">
+                        <strong>Tipos:</strong> {t.tiposNegocio.join(", ")}
+                      </p>
+                    )}
+                    {t.ciudadesSugeridas.length > 0 && (
+                      <p className="text-xs text-stone-500">
+                        <strong>Ciudades:</strong> {t.ciudadesSugeridas.join(", ")}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        handleSelectActivity(t.id)
+                        setSubView("buscador")
+                      }}
+                      className="text-xs"
+                    >
+                      Buscar con este tipo
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setEditingActivityId(t.id)
+                        setActNombre(t.nombre)
+                        setActDescripcion(t.descripcion)
+                        setActTiposNegocio(t.tiposNegocio.join(", "))
+                        setActPais(t.paisPorDefecto)
+                        setActCiudades(t.ciudadesSugeridas.join(", "))
+                        setActEnfoqueIa(t.enfoqueIa)
+                      }}
+                      className="text-xs"
+                    >
+                      Editar
+                    </Button>
+                    {!t.esFlamenco && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={async () => {
+                          try {
+                            await callProspeccionApi("delete_activity_type", { id: t.id })
+                            toast.success("Tipo eliminado.")
+                            await refreshLeadsAndPrefs()
+                          } catch (err) {
+                            toast.error(err instanceof Error ? err.message : "No se pudo eliminar.")
+                          }
+                        }}
+                        className="text-rose-700 hover:bg-rose-50 hover:text-rose-800"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* SUB-VISTA 4: PREFERENCIAS DE PROPUESTA */}
         {subView === "preferencias" && (
           <form onSubmit={handleSavePrefs} className="mt-4 space-y-4 rounded-lg border bg-stone-50/70 p-4">
             <div className="grid gap-3 sm:grid-cols-3">

@@ -42,6 +42,7 @@ export const searchArtistsSchema = z.object({
   importancia: z.string().trim().max(80).optional().default("Todas"),
   palos: z.string().trim().max(200).optional().default(""),
   consulta: z.string().trim().max(300).optional().default(""),
+  activityTypeId: z.string().trim().max(100).optional(),
 });
 
 export const searchEntitiesSchema = z.object({
@@ -49,6 +50,7 @@ export const searchEntitiesSchema = z.object({
   ambito: z.string().trim().max(120).optional().default(""),
   tematica: z.string().trim().max(200).optional().default(""),
   consulta: z.string().trim().max(300).optional().default(""),
+  activityTypeId: z.string().trim().max(100).optional(),
 });
 
 export const prospectCardSchema = z.object({
@@ -75,6 +77,8 @@ export const prospectCardSchema = z.object({
   resenas: z.number().int().min(0).default(0),
   estadoNegocio: z.string().trim().max(80).default("OPERATIONAL"),
   resumen: z.string().trim().max(1000).optional(),
+  activityTypeId: z.string().trim().max(100).optional(),
+  activityTypeName: z.string().trim().max(160).optional(),
 });
 
 export type ProspectCard = z.infer<typeof prospectCardSchema>;
@@ -299,6 +303,33 @@ export const updateProspectLeadSchema = z.object({
     })
     .optional(),
   fichaBase: z.record(z.string(), z.unknown()).optional(),
+});
+
+export type ProspectActivityTypeRecord = {
+  id: string;
+  nombre: string;
+  descripcion: string;
+  esFlamenco: boolean;
+  tiposNegocio: string[];
+  paisPorDefecto: string;
+  ciudadesSugeridas: string[];
+  enfoqueIa: string;
+  activo: boolean;
+  orden: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export const activityTypeInputSchema = z.object({
+  id: z.string().trim().max(100).optional(),
+  nombre: z.string().trim().min(1, "El nombre del tipo/actividad es obligatorio").max(120),
+  descripcion: z.string().trim().max(400).optional().default(""),
+  tiposNegocio: z.array(z.string().trim().min(1).max(80)).max(20).default([]),
+  paisPorDefecto: z.string().trim().min(1).max(80).default("España"),
+  ciudadesSugeridas: z.array(z.string().trim().min(1).max(80)).max(20).default([]),
+  enfoqueIa: z.string().trim().max(600).optional().default(""),
+  activo: z.boolean().optional().default(true),
+  orden: z.number().int().min(0).max(999).optional().default(10),
 });
 
 export const saveProspectToCrmSchema = z.object({

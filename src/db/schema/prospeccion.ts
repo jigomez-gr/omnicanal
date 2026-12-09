@@ -1,6 +1,27 @@
 // Prospecting leads & commercial workflow persistence (Phase 21: [PROS-08]–[PROS-14]).
-import { index, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
-import { id, json, timestamps } from "./columns";
+import { index, integer, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
+import { bool, EMPTY_JSON_ARRAY, id, json, timestamps } from "./columns";
+
+export const prospectActivityTypes = pgTable(
+  "prospect_activity_types",
+  {
+    id: id(),
+    nombre: text("nombre").notNull(),
+    descripcion: text("descripcion").notNull().default(""),
+    esFlamenco: bool("es_flamenco").notNull().default(false),
+    tiposNegocio: json<string[]>("tipos_negocio").notNull().default(EMPTY_JSON_ARRAY),
+    paisPorDefecto: text("pais_por_defecto").notNull().default("España"),
+    ciudadesSugeridas: json<string[]>("ciudades_sugeridas").notNull().default(EMPTY_JSON_ARRAY),
+    enfoqueIa: text("enfoque_ia").notNull().default(""),
+    activo: bool("activo").notNull().default(true),
+    orden: integer("orden").notNull().default(0),
+    ...timestamps(),
+  },
+  (t) => [
+    uniqueIndex("prospect_activity_types_nombre_uidx").on(t.nombre),
+    index("prospect_activity_types_activo_idx").on(t.activo),
+  ],
+).enableRLS();
 
 export const prospectLeads = pgTable(
   "prospect_leads",

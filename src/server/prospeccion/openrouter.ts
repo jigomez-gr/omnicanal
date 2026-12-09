@@ -174,24 +174,61 @@ export async function searchArtistsWeb(
     importancia?: string;
     palos?: string;
     consulta?: string;
+    activityName?: string;
+    activityFocus?: string;
+    esFlamenco?: boolean;
   },
   deps: ProspeccionAiDeps = {},
 ): Promise<{ negocios: ProspectCard[]; siguiente: null }> {
-  const filtros = [
-    params.disciplina && params.disciplina !== "Todos"
-      ? `Disciplina: ${params.disciplina}`
-      : "Disciplina: cualquier artista flamenco (cantaor, bailaor, guitarrista, percusionista o compañía)",
-    params.residencia ? `Lugar de residencia o procedencia: ${params.residencia}` : "",
-    params.importancia && params.importancia !== "Todas"
-      ? `Nivel de importancia / trayectoria: ${params.importancia}`
-      : "",
-    params.palos ? `Palos flamencos destacados: ${params.palos}` : "",
-    params.consulta ? `Criterio adicional: ${params.consulta}` : "",
-  ]
-    .filter(Boolean)
-    .join("\n");
+  const isCustomActivity = params.esFlamenco === false && Boolean(params.activityName);
+  const filtros = isCustomActivity
+    ? [
+        `Actividad / Sector: ${params.activityName}`,
+        params.activityFocus ? `Enfoque de búsqueda: ${params.activityFocus}` : "",
+        params.disciplina && params.disciplina !== "Todos" ? `Especialidad / Tipo: ${params.disciplina}` : "",
+        params.residencia ? `Ciudad o zona: ${params.residencia}` : "",
+        params.palos ? `Servicios o especialidades: ${params.palos}` : "",
+        params.consulta ? `Criterio adicional: ${params.consulta}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n")
+    : [
+        params.disciplina && params.disciplina !== "Todos"
+          ? `Disciplina: ${params.disciplina}`
+          : "Disciplina: cualquier artista flamenco (cantaor, bailaor, guitarrista, percusionista o compañía)",
+        params.residencia ? `Lugar de residencia o procedencia: ${params.residencia}` : "",
+        params.importancia && params.importancia !== "Todas"
+          ? `Nivel de importancia / trayectoria: ${params.importancia}`
+          : "",
+        params.palos ? `Palos flamencos destacados: ${params.palos}` : "",
+        params.consulta ? `Criterio adicional: ${params.consulta}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n");
 
-  const sistema = `Eres un experto en flamenco y booking artístico en España y a nivel internacional.
+  const sistema = isCustomActivity
+    ? `Eres un investigador comercial especializado en el sector «${params.activityName}».
+Tu tarea es localizar EMPRESAS O PROFESIONALES REALES de este sector que tengan web oficial y datos de contacto públicos.
+No inventes URLs ni teléfonos ni correos: si no estás seguro de un dato concreto, déjalo como "" (cadena vacía). No añadas citas tipo [1] dentro del JSON.
+
+Responde SOLO con un objeto JSON válido, sin texto ni explicaciones fuera del JSON:
+{
+  "artistas": [
+    {
+      "nombre": "Nombre de la empresa o profesional",
+      "disciplina": "Especialidad o categoría dentro de ${params.activityName}",
+      "residencia": "Ciudad (y provincia/país)",
+      "importancia": "Grande | Mediano | Pequeño",
+      "palos": ["Servicio 1", "Servicio 2"],
+      "web": "https://... o vacío si no se conoce",
+      "representante": "Persona responsable / dirección / gerencia si es pública o vacío",
+      "email": "correo público o vacío",
+      "telefono": "teléfono público o vacío",
+      "resumen": "1 o 2 frases sobre su actividad."
+    }
+  ]
+}`
+    : `Eres un experto en flamenco y booking artístico en España y a nivel internacional.
 Tu tarea es localizar ARTISTAS FLAMENCOS REALES (cantaores, bailaores, guitarristas, percusionistas o compañías), NO salas, peñas ni tablaos.
 
 Devuelve entre 6 y 8 artistas reales que cumplan los filtros, priorizando aquellos de los que se conozca su web oficial, agencia de representación / management o datos de contacto de contratación.
@@ -275,23 +312,41 @@ export async function searchEntitiesWeb(
     ambito?: string;
     tematica?: string;
     consulta?: string;
+    activityName?: string;
+    activityFocus?: string;
+    esFlamenco?: boolean;
   },
   deps: ProspeccionAiDeps = {},
 ): Promise<{ negocios: ProspectCard[]; siguiente: null }> {
-  const filtros = [
-    params.categoria && params.categoria !== "Todas"
-      ? `Categoría: ${params.categoria}`
-      : "Categoría: Administración Pública (Ayuntamientos, Diputaciones, CC AA - Cultura/Subvenciones), Ateneo Cultural, Peña Flamenca, Teatro / Auditorio, Festival Flamenco o Centro Cultural / Club Social",
-    params.ambito ? `Ciudad, provincia o comunidad autónoma: ${params.ambito}` : "Ámbito: España",
-    params.tematica
-      ? `Temática / actividad / ayudas: ${params.tematica}`
-      : "Temática: flamenco, copla, saetas, programación cultural o subvenciones",
-    params.consulta ? `Criterio adicional: ${params.consulta}` : "",
-  ]
-    .filter(Boolean)
-    .join("\n");
+  const isCustomActivity = params.esFlamenco === false && Boolean(params.activityName);
+  const filtros = isCustomActivity
+    ? [
+        `Actividad / Sector: ${params.activityName}`,
+        params.activityFocus ? `Enfoque de búsqueda: ${params.activityFocus}` : "",
+        params.categoria && params.categoria !== "Todas" ? `Categoría: ${params.categoria}` : "",
+        params.ambito ? `Ciudad, provincia o país: ${params.ambito}` : "",
+        params.tematica ? `Temática / especialidad: ${params.tematica}` : "",
+        params.consulta ? `Criterio adicional: ${params.consulta}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n")
+    : [
+        params.categoria && params.categoria !== "Todas"
+          ? `Categoría: ${params.categoria}`
+          : "Categoría: Administración Pública (Ayuntamientos, Diputaciones, CC AA - Cultura/Subvenciones), Ateneo Cultural, Peña Flamenca, Teatro / Auditorio, Festival Flamenco o Centro Cultural / Club Social",
+        params.ambito ? `Ciudad, provincia o comunidad autónoma: ${params.ambito}` : "Ámbito: España",
+        params.tematica
+          ? `Temática / actividad / ayudas: ${params.tematica}`
+          : "Temática: flamenco, copla, saetas, programación cultural o subvenciones",
+        params.consulta ? `Criterio adicional: ${params.consulta}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n");
 
-  const sistema = `Eres un investigador especializado en programación cultural, instituciones públicas y circuito de flamenco, copla y saetas en España.
+  const sistema = isCustomActivity
+    ? `Eres un investigador comercial especializado en asociaciones, instituciones, eventos y entidades del sector «${params.activityName}».
+Tu tarea es localizar ENTIDADES REALES (asociaciones, colegios profesionales, instituciones, ferias, centros o grupos) vinculadas a «${params.activityName}» que cumplan los filtros.`
+    : `Eres un investigador especializado en programación cultural, instituciones públicas y circuito de flamenco, copla y saetas en España.
 Tu tarea es localizar ENTIDADES REALES (Ayuntamientos, Diputaciones, Consejerías/CC AA de Cultura, Ateneos Culturales, Peñas Flamencas, Teatros/Auditorios, Festivales de Flamenco o Centros Culturales/Clubes Sociales) que cumplan los filtros.
 
 Prioriza aquellas de las que se conozca su web oficial, área de cultura o subvenciones, responsable/programador y datos de contacto públicos.
