@@ -43,6 +43,8 @@ export type AvailabilityService = {
   /** Furthest day ahead; null = no limit. */
   maxAdvanceDays: number | null;
   active: boolean;
+  /** "recurring" | "event" | null; when set, drives per-service booking mode and slot capacity. */
+  serviceType?: string | null;
   /** Resources that can do it (service_resources), as alternatives. */
   resourceIds: readonly string[];
   /** Needs two resources at once (professional and room): prepared, never offered yet ([AGD-07]). */
@@ -221,13 +223,26 @@ type Prepared = {
   latest: number;
 };
 
+function effectiveMode(service: AvailabilityService, fallbackMode: AgendaMode): AgendaMode {
+  if (service.serviceType === "event") return "capacity";
+  if (service.serviceType === "recurring") return service.maxPeople > 1 ? "capacity" : "individual";
+  return fallbackMode;
+}
+
+function effectiveResourceCapacity(service: AvailabilityService, resource: Pick<AvailabilityResource, "capacity">): number {
+  if (service.serviceType === "event" || (service.serviceType === "recurring" && service.maxPeople > 1)) {
+    return Math.max(1, service.maxPeople);
+  }
+  return resource.capacity;
+}
+
 function staticReason(input: AvailabilityInput, candidates: readonly AvailabilityResource[]): UnavailableReason | null {
   const { service, people } = input;
   if (!service.active) return "service_inactive";
   if (service.needsSecondResource) return "second_resource";
   if (!Number.isInteger(people) || people < Math.max(1, service.minPeople) || people > service.maxPeople) return "group_size";
   if (candidates.length === 0) return "no_resources";
-  if (candidates.every((resource) => people > resource.capacity)) return "group_too_large";
+  if (candidates.every((resource) => people > effectiveResourceCapacity(service, resource))) return "group_too_large";
   return null;
 }
 
@@ -256,10 +271,10 @@ function prepare(input: AvailabilityInput, candidates: readonly AvailabilityReso
   const days = localDays(input.from, new Date(input.to.getTime() + durationMs), timezone, 1);
   const business = weeklyIntervals(input.businessHours, days, timezone, closedDays(input.closures, days));
   const resources = candidates
-    .filter((resource) => input.people <= resource.capacity)
+    .filter((resource) => input.people <= effectiveResourceCapacity(service, resource))
     .map((resource) => ({
       id: resource.id,
-      capacity: resource.capacity,
+      capacity: effectiveResourceCapacity(service, resource),
       working: intersect(business, weeklyIntervals(resource.schedule, days, timezone)),
       timeOff: resource.timeOff.map((off) => ({ start: off.startsAt.getTime(), end: off.endsAt.getTime() })),
       bookings: input.bookings
@@ -294,7 +309,7 @@ function freeResourcesAt(prepared: Prepared, start: number): FreeResource[] {
   for (const resource of prepared.resources) {
     if (!contains(resource.working, visible)) continue;
     if (resource.timeOff.some((off) => overlaps(off, occupied))) continue;
-    if (input.mode === "individual") {
+    if (effectiveMode(input.service, input.mode) === "individual") {
       if (resource.bookings.some((booking) => overlaps(booking.range, occupied))) continue;
       free.push({ resourceId: resource.id, remaining: 1 });
     } else {

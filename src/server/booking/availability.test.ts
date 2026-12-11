@@ -441,3 +441,32 @@ describe("one start and the agent's suggestions [AGD-13] [AGD-21]", () => {
     expect(closestSlots(result.slots, at("2026-09-28T11:00"), 3).map((slot) => formatLocalMinute(slot.start, TZ).slice(11))).toEqual(["10:00", "10:30", "11:30"]);
   });
 });
+
+describe("per-service mode: recurring slots vs capacity and events", () => {
+  it("recurring with maxPeople=1 stays individual even if global mode is capacity", () => {
+    const oneToOne = service({ id: "uno", durationMin: 60, maxPeople: 1, serviceType: "recurring", resourceIds: ["sala"] });
+    const room = resource("sala", { capacity: 10, schedule: week(WEEKDAYS, ["10:00", "12:00"]) });
+    const taken = [booking("sala", "2026-09-28T10:00", 60, { people: 1 })];
+    expect(startsOn({ service: oneToOne, resources: [room], businessHours: week(WEEKDAYS, ["10:00", "12:00"]), mode: "capacity", bookings: taken })).toEqual(["11:00"]);
+  });
+
+  it("recurring with maxPeople>1 uses capacity up to maxPeople even if global mode is individual and resource capacity is 1", () => {
+    const classSvc = service({ id: "clase", durationMin: 60, maxPeople: 20, serviceType: "recurring", resourceIds: ["profe"] });
+    const teacher = resource("profe", { capacity: 1, schedule: week(WEEKDAYS, ["18:00", "19:00"]) });
+    const booked = [booking("profe", "2026-09-28T18:00", 60, { people: 18 })];
+    const res = computeAvailability(input({ service: classSvc, resources: [teacher], businessHours: week(WEEKDAYS, ["18:00", "19:00"]), mode: "individual", bookings: booked, people: 2 }));
+    expect(res.slots).toHaveLength(1);
+    expect(res.slots[0].remaining).toBe(2);
+    const full = computeAvailability(input({ service: classSvc, resources: [teacher], businessHours: week(WEEKDAYS, ["18:00", "19:00"]), mode: "individual", bookings: booked, people: 3 }));
+    expect(full.slots).toEqual([]);
+  });
+
+  it("event uses capacity up to maxPeople even if global mode is individual and resource capacity is 1", () => {
+    const gala = service({ id: "gala", durationMin: 90, maxPeople: 50, serviceType: "event", resourceIds: ["sala"] });
+    const hall = resource("sala", { capacity: 1, schedule: week(WEEKDAYS, ["20:00", "21:30"]) });
+    const booked = [booking("sala", "2026-09-28T20:00", 90, { people: 10 })];
+    const res = computeAvailability(input({ service: gala, resources: [hall], businessHours: week(WEEKDAYS, ["20:00", "21:30"]), mode: "individual", bookings: booked, people: 5 }));
+    expect(res.slots).toHaveLength(1);
+    expect(res.slots[0].remaining).toBe(40);
+  });
+});

@@ -339,3 +339,44 @@ describe("telling the customer what a person did [AGD-23] [CUM-03]", () => {
     expect(await outbound(open.conversation.id)).toHaveLength(0);
   });
 });
+
+describe("event quorum: provisional bookings until minQuorum, then auto-confirmed and notified", () => {
+  it("keeps bookings pending below minQuorum, then confirms all and notifies via enabled WhatsApp channel when reached", async () => {
+    await createAgendaBusiness({ mode: "individual" });
+    const sala = await addResource({ name: "Sala Villanos", capacity: 1 });
+    const gala = await addService([sala.id], { name: "Gala Flamenca", durationMin: 60, maxPeople: 10, serviceType: "event", minQuorum: 3, notifyByWhatsapp: true });
+
+    const wa = await createChannel({ type: "whatsapp", isDemo: true });
+    const { contact: c1 } = await createContactWithIdentity("whatsapp", { name: "Carmen" });
+    const conv1 = await createConversation(wa.id, c1.id, { lastInboundAt: NOW });
+    const { contact: c2 } = await createContactWithIdentity("whatsapp", { name: "Diego" });
+    const conv2 = await createConversation(wa.id, c2.id, { lastInboundAt: NOW });
+    const c3 = await customer("Lucía");
+
+    const slot = at("2026-09-28T11:00");
+    const b1 = await createBooking({ serviceId: gala.id, resourceId: sala.id, start: slot, people: 1, contactId: c1.id, source: "ai", channelId: wa.id, conversationId: conv1.id, actor: ai, now: NOW });
+    expect(b1.status).toBe("pending");
+
+    const b2 = await createBooking({ serviceId: gala.id, resourceId: sala.id, start: slot, people: 1, contactId: c2.id, source: "ai", channelId: wa.id, conversationId: conv2.id, actor: ai, now: NOW });
+    expect(b2.status).toBe("pending");
+
+    const b3 = await createBooking({ serviceId: gala.id, resourceId: sala.id, start: slot, people: 1, contactId: c3.id, source: "web", actor: person, now: NOW });
+    expect(b3.status).toBe("confirmed");
+
+    const [row1] = await db.select().from(bookings).where(eq(bookings.id, b1.id));
+    const [row2] = await db.select().from(bookings).where(eq(bookings.id, b2.id));
+    expect(row1.status).toBe("confirmed");
+    expect(row2.status).toBe("confirmed");
+
+    const msg1 = await db.select().from(messages).where(and(eq(messages.conversationId, conv1.id), eq(messages.direction, "outbound")));
+    const msg2 = await db.select().from(messages).where(and(eq(messages.conversationId, conv2.id), eq(messages.direction, "outbound")));
+    expect(msg1).toHaveLength(1);
+    expect(msg1[0].text).toContain("grupo mínimo");
+    expect(msg2).toHaveLength(1);
+    expect(msg2[0].text).toContain("confirmada");
+
+    const c4 = await customer("Pepe");
+    const b4 = await createBooking({ serviceId: gala.id, resourceId: sala.id, start: slot, people: 1, contactId: c4.id, source: "web", actor: person, now: NOW });
+    expect(b4.status).toBe("confirmed");
+  });
+});

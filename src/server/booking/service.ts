@@ -24,7 +24,7 @@ import {
 import { type BookingActor, recordBookingEvent } from "./events";
 import { BOOKING_STATUS_LABELS } from "./format";
 import { type AgendaSettingsSnapshot, loadAgendaSettings, loadEngineData, loadService, type LoadedService } from "./load";
-import { notifyPendingBooking } from "./notices";
+import { notifyPendingBooking, notifyQuorumConfirmed, type ServiceNoticeFlags } from "./notices";
 import { addDays, DAY_MS, instantToLocal, localToInstant, MINUTE_MS, MINUTES_PER_DAY } from "./time";
 import { type BookingView, selectBookingView } from "./views";
 
@@ -217,7 +217,7 @@ export async function createBooking(input: CreateBookingInput): Promise<BookingV
   assertMinutes(input.durationMin, "Duración");
   assertPeople(input.people);
   const settings = await loadAgendaSettings();
-  const outcome = await bookingTransaction(async (tx): Promise<TxOutcome> => {
+  const outcome = await bookingTransaction(async (tx): Promise<TxOutcome & { promotedIds?: string[]; noticeFlags?: ServiceNoticeFlags }> => {
     const service = await loadService(tx, input.serviceId);
     if (!service) throw new NotFoundError("No se ha encontrado el servicio.");
     let contactName = cleanName(input.contactName);
@@ -235,8 +235,49 @@ export async function createBooking(input: CreateBookingInput): Promise<BookingV
     };
     const check = await checkSlot(tx, settings, service, { ...request, now });
     if (!("resourceId" in check)) return { ok: false, reason: check.reason, request };
-    const status: BookingStatus = input.status ?? (service.row.requiresManualConfirmation ? "pending" : "confirmed");
     const times = bookingTimes(input.start, service.row, request.durationMin);
+    const minQuorum = service.row.serviceType === "event" ? service.row.minQuorum : null;
+    const usesQuorum = minQuorum != null && minQuorum > 1 && !input.status && !service.row.requiresManualConfirmation;
+
+    let status: BookingStatus = input.status ?? (service.row.requiresManualConfirmation ? "pending" : "confirmed");
+    let promotedIds: string[] = [];
+    if (usesQuorum) {
+      const existingRows = await tx
+        .select({ id: bookings.id, status: bookings.status, people: bookings.people })
+        .from(bookings)
+        .where(
+          and(
+            eq(bookings.serviceId, service.row.id),
+            eq(bookings.startsAt, times.startsAt),
+            eq(bookings.isTest, input.isTest ?? false),
+            inArray(bookings.status, [...OCCUPYING_STATUSES]),
+          ),
+        );
+      const totalPeople = existingRows.reduce((sum, b) => sum + b.people, 0) + request.people;
+      if (totalPeople < minQuorum) {
+        status = "pending";
+      } else {
+        status = "confirmed";
+        promotedIds = existingRows.filter((b) => b.status === "pending").map((b) => b.id);
+        if (promotedIds.length > 0) {
+          await tx
+            .update(bookings)
+            .set({ status: "confirmed", updatedAt: now })
+            .where(inArray(bookings.id, promotedIds));
+          for (const promotedId of promotedIds) {
+            await recordBookingEvent(
+              tx,
+              promotedId,
+              { type: "system" },
+              "status_changed",
+              { from: "pending", to: "confirmed", reason: "quorum_reached", minQuorum, totalPeople },
+              now,
+            );
+          }
+        }
+      }
+    }
+
     const [row] = await tx
       .insert(bookings)
       .values({
@@ -266,11 +307,27 @@ export async function createBooking(input: CreateBookingInput): Promise<BookingV
       { status, source: input.source, serviceId: service.row.id, resourceId: check.resourceId, startsAt: times.startsAt.toISOString(), people: request.people },
       now,
     );
-    return { ok: true, id: row.id };
+    return {
+      ok: true,
+      id: row.id,
+      promotedIds,
+      noticeFlags: {
+        notifyByWhatsapp: service.row.notifyByWhatsapp,
+        notifyByEmail: service.row.notifyByEmail,
+        notifyByTelegram: service.row.notifyByTelegram,
+        notifyBySms: service.row.notifyBySms,
+      },
+    };
   });
   if (!outcome.ok) return unavailable(outcome, now);
   const view = await viewOrThrow(outcome.id, settings.timezone);
   if (view.status === "pending" && !view.isTest) await notifyPendingBooking(view, settings);
+  if (outcome.promotedIds && outcome.promotedIds.length > 0 && outcome.noticeFlags && !view.isTest) {
+    for (const promotedId of outcome.promotedIds) {
+      const promotedView = await viewOrThrow(promotedId, settings.timezone);
+      await notifyQuorumConfirmed(promotedView, outcome.noticeFlags, settings, { now });
+    }
+  }
   return view;
 }
 

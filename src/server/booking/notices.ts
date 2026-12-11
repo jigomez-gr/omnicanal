@@ -5,13 +5,16 @@
 // tools give it the text, and nothing is sent apart. A notice never goes to a test conversation, a disabled channel,
 // a customer who opted out there ([CUM-03]) or a closed WhatsApp window (a person may send a template instead).
 import "server-only";
-import { eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import type { NotificationEvent } from "@/data/notification-settings";
-import { channels, conversations } from "@/db/schema";
+import { channels, contacts, conversations } from "@/db/schema";
+import { blockReason } from "@/lib/consents";
 import { whatsappWindowState } from "@/lib/meta/window";
 import { isOfficialWhatsApp } from "@/lib/whatsapp-via";
+import { loadConsentState } from "@/server/compliance/consent-state";
 import { isOptedOut } from "@/server/compliance/opt-out";
+import { sendSystemEmail } from "@/server/mailer";
 import { notify } from "@/server/notifications/notify";
 import { sendOutbound } from "@/server/outbound/send";
 import { recordBookingEvent } from "./events";
@@ -91,4 +94,92 @@ export async function sendBookingNotice(view: BookingView, kind: BookingNoticeKi
   if (sent.status === "failed") return { sent: false, reason: "failed" };
   await recordBookingEvent(db, view.id, { type: "system" }, "notice_sent", { kind, messageId: sent.messageId }, now);
   return { sent: true, messageId: sent.messageId };
+}
+
+export type ServiceNoticeFlags = {
+  notifyByWhatsapp: boolean;
+  notifyByEmail: boolean;
+  notifyByTelegram: boolean;
+  notifyBySms?: boolean;
+};
+
+/**
+ * Notifies an attendee when an event reaches its minimum quorum and their provisional booking
+ * becomes confirmed, using the channels enabled on the service (WhatsApp, Telegram, Email).
+ */
+export async function notifyQuorumConfirmed(
+  view: BookingView,
+  flags: ServiceNoticeFlags,
+  settings: AgendaSettingsSnapshot,
+  options: { now?: Date } = {},
+): Promise<void> {
+  if (view.isTest) return;
+  const now = options.now ?? new Date();
+  const word = bookingWord(settings.terminology);
+  const when = `el ${bookingDayText(view.startsAt, settings.timezone)} a las ${bookingTimeText(view.startsAt, settings.timezone)}`;
+  const text = `¡Buenas noticias! Se ha alcanzado el grupo mínimo para ${view.service.name} (${when}). Tu ${word} provisional pasa a estar confirmada. ¡Te esperamos!`;
+
+  const enabledTypes = new Set<string>(["webchat"]);
+  if (flags.notifyByWhatsapp) enabledTypes.add("whatsapp");
+  if (flags.notifyByTelegram) enabledTypes.add("telegram");
+  if (flags.notifyByEmail) enabledTypes.add("email");
+
+  const sentChannelTypes = new Set<string>();
+  const tryConversation = async (conversationId: string): Promise<void> => {
+    const [target] = await db
+      .select({
+        contactId: conversations.contactId,
+        isTest: conversations.isTest,
+        lastInboundAt: conversations.lastInboundAt,
+        metadata: conversations.metadata,
+        channelId: channels.id,
+        channelType: channels.type,
+        connectionMode: channels.connectionMode,
+        channelStatus: channels.status,
+      })
+      .from(conversations)
+      .innerJoin(channels, eq(channels.id, conversations.channelId))
+      .where(eq(conversations.id, conversationId));
+    if (!target || !target.contactId || target.isTest || target.channelStatus === "disabled") return;
+    if (!enabledTypes.has(target.channelType) || sentChannelTypes.has(target.channelType)) return;
+    if (await isOptedOut(target.contactId, target.channelId)) return;
+    if (isOfficialWhatsApp({ type: target.channelType, connectionMode: target.connectionMode }) && !whatsappWindowState(target.lastInboundAt, now, target.metadata).open) {
+      return;
+    }
+    const sent = await sendOutbound({ conversationId, sender: { type: "system" }, text, now }).catch(() => null);
+    if (sent && sent.status !== "failed") {
+      sentChannelTypes.add(target.channelType);
+      await recordBookingEvent(db, view.id, { type: "system" }, "notice_sent", { kind: "quorum_confirmed", channelType: target.channelType, messageId: sent.messageId }, now);
+    }
+  };
+
+  if (view.conversationId) {
+    await tryConversation(view.conversationId);
+  }
+
+  if (view.contactId) {
+    const contactConvs = await db
+      .select({ id: conversations.id })
+      .from(conversations)
+      .where(and(eq(conversations.contactId, view.contactId), eq(conversations.isTest, false)))
+      .orderBy(desc(conversations.updatedAt));
+    for (const conv of contactConvs) {
+      if (conv.id !== view.conversationId) await tryConversation(conv.id);
+    }
+
+    if (flags.notifyByEmail && !sentChannelTypes.has("email")) {
+      const [contact] = await db.select({ email: contacts.email }).from(contacts).where(eq(contacts.id, view.contactId));
+      const email = contact?.email?.trim();
+      if (email) {
+        const consent = await loadConsentState(view.contactId).catch(() => null);
+        if (!consent || !blockReason(consent, "email", "reminder")) {
+          const subject = `Confirmación de tu ${word}: ${view.service.name}`;
+          const res = await sendSystemEmail({ kind: "notification", to: email, subject, text, recipient: { contactId: view.contactId, bookingId: view.id } }, { now }).catch(() => null);
+          if (res?.ok) {
+            await recordBookingEvent(db, view.id, { type: "system" }, "notice_sent", { kind: "quorum_confirmed", channelType: "email" }, now);
+          }
+        }
+      }
+    }
+  }
 }

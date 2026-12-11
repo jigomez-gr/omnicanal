@@ -112,6 +112,7 @@ export function toEngineService(row: ServiceRow, resourceIds: readonly string[])
     minAdvanceMin: row.minAdvanceMin,
     maxAdvanceDays: row.maxAdvanceDays,
     active: row.active,
+    serviceType: row.serviceType,
     resourceIds,
   };
 }
