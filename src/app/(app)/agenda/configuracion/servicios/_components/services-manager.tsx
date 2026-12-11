@@ -138,7 +138,7 @@ export function ServicesManager({ services, resources, mode, words }: ServicesMa
         <SheetContent
           side="right"
           showCloseButton={false}
-          className="w-full gap-0 overflow-y-auto sm:max-w-2xl md:max-w-3xl lg:max-w-3xl mr-0 sm:mr-28 md:mr-36 lg:mr-48 xl:mr-56 sm:my-3 sm:h-[calc(100vh-1.5rem)] sm:rounded-2xl sm:border sm:shadow-2xl max-w-full sm:max-w-[calc(100vw-9rem)] md:max-w-[calc(100vw-12rem)]"
+          className="w-full max-w-full gap-0 overflow-x-hidden overflow-y-auto sm:m-3 sm:h-[calc(100dvh-1.5rem)] sm:w-[calc(100vw-1.5rem)] sm:max-w-2xl md:max-w-3xl lg:max-w-4xl sm:rounded-2xl sm:border sm:shadow-2xl"
         >
           <SheetHeader className="flex-row items-start justify-between gap-2 border-b">
             <div className="flex min-w-0 flex-col gap-1">

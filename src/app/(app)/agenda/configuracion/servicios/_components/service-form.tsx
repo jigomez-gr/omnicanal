@@ -235,7 +235,7 @@ export function ServiceForm({ service, resources, mode, words, onDone }: Service
   const dispVideoParticular = getDisplayUrl(videoParticularUrl, videoParticularPath);
 
   return (
-    <form onSubmit={submit} noValidate className="grid gap-5 p-3 sm:p-5 text-sm pb-24">
+    <form onSubmit={submit} noValidate className="grid min-w-0 gap-5 p-3 sm:p-5 text-sm pb-24">
       {/* ─── BLOQUE 1: MODALIDAD Y HORARIOS OFICIALES ─── */}
       <section className="rounded-xl border bg-card p-3.5 sm:p-4 shadow-sm space-y-4">
         <div className="flex items-center gap-2 border-b pb-2">
